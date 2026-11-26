@@ -336,6 +336,108 @@ FRANK_PGA
   GPIO46  /PGA2350/GP46                      -> 
   GPIO47  /PGA2350/GP47                      -> 
 ==============================================================================
+FRANK_Z0
+
+--- U2 RP2350B  (/RP2350B/)
+  GPIO0   /M0_HD_P13                         -> J1[GPIO].Pin_13_13
+  GPIO1   /M1_HD_P36                         -> J1[GPIO].Pin_36_36
+  GPIO2   /M2_HD_P11                         -> J1[GPIO].Pin_11_11
+  GPIO3   /M3_HD_P7                          -> J1[GPIO].Pin_7_7
+  GPIO4   /M4_SD_DAT0                        -> J5[104031-0811].DAT0_7, R18[10K].pin2
+  GPIO5   /M5_SD_DAT3                        -> J5[104031-0811].DAT3/CD_2, R16[10K].pin2
+  GPIO6   /M6_SD_CLK                         -> J5[104031-0811].CLK_5
+  GPIO7   /M7_SD_CMD                         -> J5[104031-0811].CMD_3, R17[10K].pin2
+  GPIO8   /M8_HD_TX                          -> J1[GPIO].Pin_8_8
+  GPIO9   /M9_HD_RX                          -> J1[GPIO].Pin_10_10
+  GPIO10  /M10_AU_SDA                        -> U5[TLV320DAC3100IRHBR].SDA_9, J1[GPIO].Pin_3_3, R15[4.7K].pin2
+  GPIO11  /M11_AU_SCL                        -> U5[TLV320DAC3100IRHBR].SCL_10, J1[GPIO].Pin_5_5, R21[4.7K].pin2
+  GPIO12  /M12_HV_CLKN                       -> RN1[270R].R4.1_4
+  GPIO13  /M13_HV_CLKP                       -> RN1[270R].R3.1_3
+  GPIO14  /M14_HV_D0N                        -> RN1[270R].R2.1_2
+  GPIO15  /M15_HV_D0P                        -> RN1[270R].R1.1_1
+  GPIO16  /M16_HV_D1N                        -> RN2[270R].R4.1_4
+  GPIO17  /M17_HV_D1P                        -> RN2[270R].R3.1_3
+  GPIO18  /M18_HV_D2N                        -> RN2[270R].R2.1_2
+  GPIO19  /M19_HV_D2P                        -> RN2[270R].R1.1_1
+  GPIO20  /RP2350B/M20_LD_LED                -> R12[100R].pin2
+  GPIO21  /M21_PU_DP                         -> R13[22R].pin2
+  GPIO22  /M22_PU_DM                         -> R14[22R].pin2
+  GPIO23  /M23_AU_DIN                        -> U5[TLV320DAC3100IRHBR].DIN_5
+  GPIO24  /M24_AU_MCLK                       -> U5[TLV320DAC3100IRHBR].MCLK_8
+  GPIO25  /M25_AU_BCLK                       -> U5[TLV320DAC3100IRHBR].BCLK_7
+  GPIO26  /M26_AU_WCLK                       -> U5[TLV320DAC3100IRHBR].WCLK_6
+  GPIO27  /M27_HD_P40                        -> J1[GPIO].Pin_40_40
+  GPIO28  /M28_HD_P38                        -> J1[GPIO].Pin_38_38
+  GPIO29  /M29_HD_P37                        -> J1[GPIO].Pin_37_37
+  GPIO30  /M30_HD_P12                        -> J1[GPIO].Pin_12_12
+  GPIO31  /M31_HD_P35                        -> J1[GPIO].Pin_35_35
+  GPIO32  /M32_HD_P33                        -> J1[GPIO].Pin_33_33
+  GPIO33  /M33_HD_P32                        -> J1[GPIO].Pin_32_32
+  GPIO34  /M34_HD_P31                        -> J1[GPIO].Pin_31_31
+  GPIO35  /M35_HD_P29                        -> J1[GPIO].Pin_29_29
+  GPIO36  /M36_HD_P27                        -> J1[GPIO].Pin_27_27
+  GPIO37  /M37_HD_P28                        -> J1[GPIO].Pin_28_28
+  GPIO38  /M38_HD_P26                        -> J1[GPIO].Pin_26_26
+  GPIO39  /M39_HD_P22                        -> J1[GPIO].Pin_22_22
+  GPIO40  /M40_HD_P21                        -> J1[GPIO].Pin_21_21
+  GPIO41  /M41_HD_P24                        -> J1[GPIO].Pin_24_24
+  GPIO42  /M42_HD_P23                        -> J1[GPIO].Pin_23_23
+  GPIO43  /M43_HD_P19                        -> J1[GPIO].Pin_19_19
+  GPIO44  /M44_HD_P18                        -> J1[GPIO].Pin_18_18
+  GPIO45  /M45_HD_P16                        -> J1[GPIO].Pin_16_16
+  GPIO46  /M46_HD_P15                        -> J1[GPIO].Pin_15_15
+  GPIO47  /RP2350B/M47_PR_CS                 -> R1[10K].pin2, U1[APS6404L-3SQR-ZR].~{CE}_1
+
+==============================================================================
+FRANK_ZX
+
+--- U3 RP2350B  (/RP2350B/)
+  GPIO0   /SD/CMD/GPIO0                      -> J6[104031-0811].CMD_3, R29[10K].pin2
+  GPIO1   /SD/CLK/GPIO1                      -> J6[104031-0811].CLK_5
+  GPIO2   /GPIO2/SDA                         -> U7[TLV320DAC3100IRHBR].SDA_9, R34[4.7K].pin1, TP5[GPIO2/SDA].1_1
+  GPIO3   /GPIO3/SCL                         -> U7[TLV320DAC3100IRHBR].SCL_10, R33[4.7K].pin1, TP6[GPIO3/SCL].1_1
+  GPIO4   /SD/DAT0/GPIO4                     -> J6[104031-0811].DAT0_7, R30[10K].pin2
+  GPIO5   /SD/DAT1/GPIO5                     -> J6[104031-0811].DAT1_8, R32[10K].pin2
+  GPIO6   /SD/DAT2/GPIO6                     -> J6[104031-0811].DAT2_1, R31[10K].pin1
+  GPIO7   /SD/CD_DAT3/GPIO7                  -> J6[104031-0811].DAT3/CD_2, R28[10K].pin2
+  GPIO8   Net-(U3-GPIO8)                     -> R18[33R].pin1
+  GPIO9   Net-(U3-GPIO9)                     -> R19[33R].pin1
+  GPIO10  Net-(U3-GPIO10)                    -> R20[33R].pin1
+  GPIO11  Net-(U3-GPIO11)                    -> R21[33R].pin1
+  GPIO12  /GPIO12/CLKN                       -> RN1[270R].R4.1_4
+  GPIO13  /GPIO13/CLKP                       -> RN1[270R].R3.1_3
+  GPIO14  /GPIO14/D0N                        -> RN1[270R].R2.1_2
+  GPIO15  /GPIO15/D0P                        -> RN1[270R].R1.1_1
+  GPIO16  /GPIO16/D1N                        -> RN2[270R].R4.1_4
+  GPIO17  /GPIO17/D1P                        -> RN2[270R].R3.1_3
+  GPIO18  /GPIO18/D2N                        -> RN2[270R].R2.1_2
+  GPIO19  /GPIO19/D2P                        -> RN2[270R].R1.1_1
+  GPIO20  /GPIO20/COL0                       -> D00[1N4148W].K_1, D10[1N4148W].K_1, D20[1N4148W].K_1, D30[1N4148W].K_1
+  GPIO21  /GPIO21/COL1                       -> D01[1N4148W].K_1, D11[1N4148W].K_1, D21[1N4148W].K_1, D31[1N4148W].K_1
+  GPIO22  /GPIO22/COL2                       -> D02[1N4148W].K_1, D12[1N4148W].K_1, D22[1N4148W].K_1, D32[1N4148W].K_1
+  GPIO23  /GPIO23/COL3                       -> D03[1N4148W].K_1, D13[1N4148W].K_1, D23[1N4148W].K_1, D33[1N4148W].K_1
+  GPIO24  /GPIO24/COL4                       -> D04[1N4148W].K_1, D14[1N4148W].K_1, D24[1N4148W].K_1, D34[1N4148W].K_1
+  GPIO25  /GPIO25/COL5                       -> D05[1N4148W].K_1, D15[1N4148W].K_1, D25[1N4148W].K_1, D35[1N4148W].K_1
+  GPIO26  /GPIO26/COL6                       -> D06[1N4148W].K_1, D16[1N4148W].K_1, D26[1N4148W].K_1, D36[1N4148W].K_1
+  GPIO27  /GPIO27/COL7                       -> D07[1N4148W].K_1, D17[1N4148W].K_1, D27[1N4148W].K_1, D37[1N4148W].K_1
+  GPIO28  Net-(U3-GPIO28)                    -> R10[100R].pin1
+  GPIO29  Net-(U3-GPIO29)                    -> R11[100R].pin1
+  GPIO30  /GPIO30/ROW0                       -> K00[MX].1_1, K01[MX].1_1, K02[MX].1_1, K03[MX].1_1, K04[MX].1_1, K05[MX].1_1
+  GPIO31  /GPIO31/ROW1                       -> K10[MX].1_1, K11[MX].1_1, K12[MX].1_1, K13[MX].1_1, K14[MX].1_1, K15[MX].1_1
+  GPIO32  /GPIO32/ROW2                       -> K20[MX].1_1, K21[MX].1_1, K22[MX].1_1, K23[MX].1_1, K24[MX].1_1, K25[MX].1_1
+  GPIO33  /GPIO33/ROW3                       -> K30[MX].1_1, K31[MX].1_1, K32[MX].1_1, K33[MX].1_1, K34[MX].1_1, K35[MX].1_1
+  GPIO34  /RP2350B/LED                       -> R71[1K].pin1
+  GPIO35  /RP2350B/RGB_LED                   -> R72[330R].pin1
+  GPIO36  /GPIO36/TX                         -> U9[ESP-01v090].URXD_8, TP1[GPIO36/TX].1_1
+  GPIO37  /GPIO37/RX                         -> U9[ESP-01v090].UTXD_1, TP2[GPIO37/RX].1_1
+  GPIO38  Net-(U3-GPIO38)                    -> R12[100R].pin1
+  GPIO39  Net-(U3-GPIO39)                    -> R13[100R].pin1
+  GPIO44  /RP2350B/GPIO44                    -> U28[CD4069UBM].I=*C_6, TP14[GPIO44].1_1
+  GPIO45  /RP2350B/GPIO45                    -> R17[100R].pin2
+  GPIO46  /RP2350B/GPIO46                    -> R16[100R].pin2
+  GPIO47  /RP2350B/GPIO47                    -> R4[10K].pin1, U1[APS6404L-3SQR-ZR].~{CE}_1
+
+==============================================================================
 HECATE
 
 --- U2 RP2040  (/RP2040/)
@@ -572,29 +674,29 @@ XT8086_BETA
   GPIO22  /WR/GP22                           -> U5[8086_Min_Mode].~{WR}_29
   GPIO23  /INTA/GP23                         -> U5[8086_Min_Mode].~{INTA}_24
   GPIO24  /MIO/GP24                          -> U5[8086_Min_Mode].M/~{IO}_28
-  GPIO25  /BHE/GP25                          -> U5[8086_Min_Mode].~{BHE}/S7_34, R3[1K].pin2
+  GPIO25  /BHE/GP25                          -> U5[8086_Min_Mode].~{BHE}/S7_34, R3[1kΩ].pin2
   GPIO26  /INTR/GP26                         -> U5[8086_Min_Mode].INTR_18
   GPIO27  /GP27                              -> U2[SN74LS74].D1_2
-  GPIO28  /RESET/GP28                        -> U5[8086_Min_Mode].RESET_21
-  GPIO29  /CLK/GP29                          -> U5[8086_Min_Mode].CLK_19, U1[SN74LS04].1A_1
-  GPIO30  /RP2350B/GP30                      -> R27[800R].pin1
-  GPIO31  /RP2350B/GP31                      -> R28[400R].pin1
-  GPIO32  /RP2350B/GP32                      -> R29[800R].pin1
-  GPIO33  /RP2350B/GP33                      -> R30[400R].pin1
-  GPIO34  /RP2350B/GP34                      -> R31[800R].pin1
-  GPIO35  /RP2350B/GP35                      -> R32[400R].pin1
-  GPIO36  /RP2350B/GP36                      -> J11[VGA].pin13, R38[100R].pin1
-  GPIO37  /RP2350B/GP37                      -> J11[VGA].pin14, R39[100R].pin1
-  GPIO38  /RP2350B/GP38                      -> R26[4.7K].pin1, U15[DS3231MZ].SDA_7
-  GPIO39  /RP2350B/GP39                      -> R25[4.7K].pin1, U15[DS3231MZ].SCL_8
-  GPIO40  /Micro SD/DAT0                     -> J4[104031-0811].DAT0_7
-  GPIO41  /Micro SD/CDDAT3                   -> J4[104031-0811].DAT3/CD_2
-  GPIO42  /Micro SD/CLK                      -> J4[104031-0811].CLK_5
-  GPIO43  /Micro SD/CMD                      -> J4[104031-0811].CMD_3
-  GPIO44  /UART0_TX                          -> J1[UART].Pin_1_1
-  GPIO45  /UART0_RX                          -> J1[UART].Pin_3_3
-  GPIO46  /SPEAKER                           -> JP2[Jack In].Pin_2_2, JP3[Speaker In].Pin_1_1, JP1[HDMI Audio].Pin_2_2
-  GPIO47  /RP2350B/GP47                      -> R13[10K].pin1, U8[ESP-PSRAM64H].~{CE}_1
+  GPIO28  /RESET/GP28                        -> R69[10kΩ].pin2, U5[8086_Min_Mode].RESET_21
+  GPIO29  /CLK/GP29                          -> U1[74HCT04].1A_1, U1[74HCT04].2A_3
+  GPIO30  /RP2350B/GP30                      -> R33[806Ω].pin1
+  GPIO31  /RP2350B/GP31                      -> R34[402Ω].pin1
+  GPIO32  /RP2350B/GP32                      -> R35[806Ω].pin1
+  GPIO33  /RP2350B/GP33                      -> R36[402Ω].pin1
+  GPIO34  /RP2350B/GP34                      -> R37[806Ω].pin1
+  GPIO35  /RP2350B/GP35                      -> R38[402Ω].pin1
+  GPIO36  /RP2350B/GP36                      -> R44[100Ω].pin1, TP7[HS].1_1
+  GPIO37  /RP2350B/GP37                      -> R45[100Ω].pin1, TP8[VS].1_1
+  GPIO38  /RP2350B/GP38                      -> R32[4.7kΩ].pin1, U14[DS3231MZ].SDA_7
+  GPIO39  /RP2350B/GP39                      -> R31[4.7kΩ].pin1, U14[DS3231MZ].SCL_8
+  GPIO40  /Micro SD/DAT0                     -> J3[693072010801].DAT0_7, R68[10kΩ].pin2
+  GPIO41  /Micro SD/CDDAT3                   -> J3[693072010801].DAT3/CD_2, R66[10kΩ].pin2
+  GPIO42  /Micro SD/CLK                      -> J3[693072010801].CLK_5
+  GPIO43  /Micro SD/CMD                      -> J3[693072010801].CMD_3, R67[10kΩ].pin2
+  GPIO44  /PWM_R                             -> R7[1kΩ].pin1
+  GPIO45  /RP2350B/GP45                      -> 
+  GPIO46  /PWM_L                             -> R6[1kΩ].pin1
+  GPIO47  /RP2350B/GP47                      -> R14[10kΩ].pin1, U8[ESP-PSRAM64H].~{CE}_1
 
 ==============================================================================
 ZEROFRANK

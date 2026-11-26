@@ -91,15 +91,19 @@ static const struct { const char *label; bool left, right; } channels[] = {
     { "Centre", true,  true  },
 };
 
-/* Does this board reach PWM through a lone speaker pin rather than
- * through the audio mux's pair? One pin is one channel. */
+/* Does this board have PWM pins of its own, and only one of them? One
+ * pin is one channel. No board in the table is shaped like that now -
+ * xt8086 was, and grew a right channel - but a board with `pwm_l` and
+ * nothing beside it should still get one pass called Mono rather than
+ * three that all sound the same. */
 static bool pwm_is_mono(const detect_result_t *d) {
-    return d && d->board && d->board->pins.speaker != PIN_NC;
+    return d && d->board && d->board->pins.pwm_l != PIN_NC &&
+           d->board->pins.pwm_r == PIN_NC;
 }
 
 /* One pass, not three, for the codec's Class-D amp — see frank_audio.h.
  * Everything else in the fleet is stereo from the pin outwards, except
- * PWM on a board whose entire sound is one pin into one buzzer. */
+ * PWM on a board with a single PWM pin. */
 int audio_src_passes(const detect_result_t *d, audio_src_t s) {
     if (s == AUDIO_SRC_TLV320_SPK) return 1;
     if (s == AUDIO_SRC_PWM && pwm_is_mono(d)) return 1;
@@ -133,7 +137,7 @@ frank_caps_t audio_src_cap(audio_src_t s) {
         /* Either way of reaching PWM will do, and audio_src_available()
          * tests for any bit rather than all of them. CAP_AUDIO_MUX is
          * megafrank's 74HC4052, whose fourth input is a pair of PWM pins;
-         * CAP_AUDIO_PWM is a board with no mux and a single speaker pin.
+         * CAP_AUDIO_PWM is a board with no mux and PWM pins of its own.
          * Gating on the mux alone was fine while it was the only route
          * and would have hidden xt8086's only output. */
         case AUDIO_SRC_PWM: return CAP_AUDIO_MUX | CAP_AUDIO_PWM;
@@ -170,13 +174,16 @@ const char *audio_src_hint(const detect_result_t *d, audio_src_t s) {
     if (s == AUDIO_SRC_TLV320_SPK)
         return "Mono: the Class-D amp takes the left channel";
 
-    /* Not a mux position, but the same kind of fact: where the one PWM
-     * pin ends up is a jumper, and an operator listening at the jack
-     * while the link is set to the buzzer hears nothing and has no way
-     * to see why. */
+    /* Not a mux position, but the same kind of fact: where xt8086's PWM
+     * ends up past the jack is a DIP switch, and an operator listening to
+     * the monitor with S2-1 open hears nothing and has no way to see why.
+     *
+     * The speaker gets left and right summed, so on that board only the
+     * jack can say which side a pass came out of. The manual note says
+     * so; there is no room for it here. */
     if (s == AUDIO_SRC_PWM && d && d->board &&
-        d->board->pins.speaker != PIN_NC)
-        return "One pin: JP1/JP2/JP3 choose HDMI, jack or buzzer";
+        (d->board->caps & CAP_AUDIO_PWM))
+        return "Jack always on. S2-1/2: HDMI L/R. S2-3: speaker";
 
     if (!d || !d->board || !(d->board->caps & CAP_AUDIO_MUX)) return NULL;
     switch (s) {
@@ -466,14 +473,19 @@ static bool quiet_wait(uint32_t ms, bool (*tick)(void)) {
 /* Which two pins this board's PWM comes out of.
  *
  * On the mux boards, the pair the 74HC4052's fourth input watches, which
- * are the I2S pins wearing a different function. On a board with a
- * speaker pin, that one pin twice: the melody loop below drives left and
- * right separately and a mono board makes only the one pass, so pointing
- * both at the same pad is what makes the same loop serve both shapes
- * without a second copy of it. */
+ * are the I2S pins wearing a different function. On a board with PWM
+ * pins of its own, those - and on one with only a left pin, that pin
+ * twice: the melody loop below drives left and right separately and a
+ * mono board makes only the one pass, so pointing both at the same pad is
+ * what makes the same loop serve both shapes without a second copy of
+ * it.
+ *
+ * xt8086's two land on different slices (GP46 is slice 11, GP44 slice
+ * 10), which pwm_pass() already allows for. */
 static bool pwm_pins(const frank_pins_t *pins, uint *left, uint *right) {
-    if (pins->speaker != PIN_NC) {
-        *left = *right = (uint)pins->speaker;
+    if (pins->pwm_l != PIN_NC) {
+        *left  = (uint)pins->pwm_l;
+        *right = (uint)(pins->pwm_r != PIN_NC ? pins->pwm_r : pins->pwm_l);
         return true;
     }
     if (pins->i2s_data == PIN_NC || pins->i2s_clk_base == PIN_NC) return false;

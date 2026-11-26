@@ -25,10 +25,12 @@ one that owns up.
 | `GAMEPAD_NES` | Interactive |
 | `TAPE_IN`, `TAPE_DIP_GATED` | Interactive |
 | `PS2` | Interactive. Raw byte counts, scancodes, mouse deltas |
+| `KBD_MATRIX` | Interactive. Every key lit and remembered; row, column and short faults reported by the scan. FRANK ZX only |
+| `AUDIO_PWM` | Interactive. Stereo on xt8086 now |
 | `USB_HOST`, `USB_HUB` | Tested. Enumerated devices reported; the hub proves itself |
 | `USB_DEVICE`, `USB_MUX`, `PIO_USB` | Untested |
 | `GAMEPAD_DB9` | Untested |
-| `ESP01` | Tested. AT, then AT+VER or AT+GMR |
+| `ESP01` | Tested. AT, then AT+VER or AT+GMR; on FRANK ZX, one reset and a retry if silent |
 | `LED_PLAIN`, `LED_WS2812` | Interactive. Driven; the operator judges the light |
 | `DIPSWITCH` | Tested, as far as the hardware allows - see below |
 | `I2C` | Tested. Full 0x08-0x77 scan, and both lines checked idle-high |
@@ -185,10 +187,13 @@ Send `AT`, expect `OK`, then `AT+VER` or `AT+GMR` for a version. Proves the
 socket or the solder joints, both directions of the UART, the module's 3V3 rail
 and that its firmware is running.
 
-There is no reset step, because no board has one: CH_PU and RST go to buttons
-everywhere. Absence reports *could not run*, since a dead module and an empty
-socket are indistinguishable from here - and on FRANK Next, so is a JP2 switch
-left on the CH343P.
+There was no reset step, because no board had one: CH_PU and RST went to
+buttons everywhere. FRANK ZX brings RST to GP38 and GPIO0 to GP39, so on that
+board a module that does not answer is reset once - GPIO0 released to its
+pull-up, so it boots its own firmware - and asked again, and the row says when
+that is what it took. Absence still reports *could not run*, since a dead module
+and an empty socket are indistinguishable from here - and on FRANK Next, so is a
+JP2 switch left on the CH343P.
 
 This used to be two tests. `CAP_ESP32_SPI` covered the first FRANK Next's ESP32
 over SPI, with handshake, ready and mux-select lines and real reset control; it

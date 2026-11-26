@@ -60,11 +60,15 @@ typedef struct {
      * present where the codec needs a master clock. */
     int8_t i2s_data, i2s_clk_base, i2s_mclk;
 
-    /* A bare PWM pin into a speaker. Mono, no DAC, no mux — see
-     * CAP_AUDIO_PWM. Set only where the board has no I2S at all; the
-     * boards that do have I2S reach PWM through the audio mux on the
-     * I2S pins instead. */
-    int8_t speaker;
+    /* PWM pins straight into an RC filter, one per channel. No DAC and
+     * no mux - see CAP_AUDIO_PWM. Set only where the board has no I2S at
+     * all; the boards that do have I2S reach PWM through the audio mux on
+     * the I2S pins instead.
+     *
+     * This was one field, `speaker`, while xt8086's sound was one pin.
+     * Its current revision has two, GP46 left and GP44 right. pwm_r is
+     * left PIN_NC by a board with only the one, which is then mono. */
+    int8_t pwm_l, pwm_r;
 
     /* Where I2S comes out when the PCM5122 hat is fitted, which is not
      * where it comes out otherwise: the hat occupies its own pins and
@@ -89,14 +93,19 @@ typedef struct {
 
     /* Companion processors.
      *
-     * esp_chip_pu is PIN_NC on every board in the fleet: CH_PD goes to a
-     * button, or on oldskoolfrank to nothing at all. The first FRANK Next
-     * was the one exception — its ESP32 had CHIP_PU and GPIO0 on real
-     * GPIOs — and the second replaced that part with an ESP8266EX whose
-     * reset and strapping go to buttons and to the CH343P's DTR/RTS pair,
-     * the same arrangement as the rest of the fleet. The field is kept
-     * because "no board can reset its companion" is a fact worth being
-     * able to state, rather than one left implicit in its absence.
+     * esp_reset is the companion's reset or enable line, whichever one a
+     * GPIO reaches: driven low, the part stops; released, it boots. It
+     * was `esp_chip_pu`, after the ESP32 on the first FRANK Next, and it
+     * was PIN_NC everywhere after that board went - CH_PD and RST go to
+     * buttons on the rest of the fleet, or on oldskoolfrank to nothing at
+     * all.
+     *
+     * frank_zx brings it back, and on an ESP-01 it is RST rather than
+     * CH_PD: GP38 reaches the module's RST through 100R, with a 4K7
+     * pull-up and two buttons beside it, and CH_PD sits on a 10K to 3V3
+     * by itself. Either pin holds the part in reset while low, which is
+     * the only thing tests_esp.c asks of it, so the field is named for
+     * what it does.
      *
      * esp_gpio0 and esp_gpio2 are a separate question and the answer is
      * not the same. This said they were PIN_NC on every ESP-01S board
@@ -105,13 +114,18 @@ typedef struct {
      * back to GP24 and GP23 through 1K, each with a 10K pull-up of its
      * own. Reaching the straps is still not the same as being able to
      * reset the part — without CH_PD or RST there is no way to make it
-     * sample them — so this remains a record of what is wired rather
-     * than a capability. */
+     * sample them — so there this is a record of what is wired rather
+     * than a capability.
+     *
+     * frank_zx has both halves: GPIO0 on GP39 next to RST on GP38. That
+     * pair is how a host puts an 8266 into its bootloader, which this
+     * firmware never wants - it holds GPIO0 high across the reset so the
+     * module comes up in its own firmware. */
     /* On frank_next these are the console UART's own pins. The 8266
      * hangs off the same pair through the U26 mux, so talking to the
      * companion means borrowing the console — see tests_esp.c. */
     int8_t esp_uart_tx, esp_uart_rx;
-    int8_t esp_chip_pu, esp_gpio0, esp_gpio2;
+    int8_t esp_reset, esp_gpio0, esp_gpio2;
 
     /* Gamepads. NES/SNES shift registers share latch+clock; DB9 is the
      * Atari-style direct-wired variant on oldskoolfrank. */
@@ -119,8 +133,8 @@ typedef struct {
 
     /* Tape input, through something used as a squaring comparator: a
      * CD4069 on most of the fleet, a single BC850 on frank_next. GP22 on
-     * every board that has it except the Core 2U revision (GP45) and
-     * frank_next (GP44). On frank, megafrank and minifrank the connection
+     * every board that has it except the Core 2U revision (GP45),
+     * frank_next (GP44) and frank_zx (GP44, and a CD4069 again). On frank, megafrank and minifrank the connection
      * is gated by a config DIP — the pin is only the tape input when the
      * switch is closed. */
     int8_t tape_in;
@@ -141,6 +155,23 @@ typedef struct {
 
     /* Config DIP / jumper block, where one is readable. */
     int8_t dip;
+
+    /* A bare key matrix, as two contiguous runs - see CAP_KBD_MATRIX.
+     *
+     * Columns are what the scan drives and rows are what it reads. On
+     * frank_zx every key has a 1N4148W from the key to its column,
+     * cathode on the column, so a column pulled low sinks current
+     * through any held key from that key's row - and from nowhere else,
+     * which is why the scan can drive one column at a time and read the
+     * rows with nothing but the pads' own pull-ups. The schematic picks
+     * pull-ups over pull-downs on purpose: the RP2350's pull-downs are
+     * the ones erratum E9 makes unreliable.
+     *
+     * Runs rather than twenty-odd fields, for the reason host_bus_* is
+     * one: nothing addresses a column by name, and the short sweep needs
+     * to know which pins are spoken for. */
+    int8_t  kbd_col_base, kbd_row_base;
+    uint8_t kbd_col_len,  kbd_row_len;
 
     /* The host CPU bus, as one contiguous run.
      *

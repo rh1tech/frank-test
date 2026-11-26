@@ -7,6 +7,11 @@
 #include "tusb.h"
 #include "usbhid.h"
 #include "xinput_host.h"
+#if CFG_TUH_RPI_PIO_USB
+#include "pio_usb.h"
+#include "hardware/clocks.h"
+#include "usb_console.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -900,7 +905,36 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
 //--------------------------------------------------------------------
 
 void usbhid_init(void) {
+#if CFG_TUH_RPI_PIO_USB
+    /* From murm386. Pico-PIO-USB bit-bangs full speed from PIO dividers
+     * derived from clk_sys here, once: the clock must be final and a
+     * multiple of 12 MHz. The stock 252 MHz is; an overclock step that is
+     * not leaves the port dead, and says so here. Its 1 ms SOF timer runs
+     * on the calling core, core 0.
+     *
+     * The library claims its DMA channel and state machines itself and
+     * panics if they are taken. The channel is a fixed one rather than
+     * the first free, because this runs before the video, which claims
+     * channels 0 and 1 by number and would panic in turn. Audio has 10
+     * and 11. */
+    uint32_t sys_hz = clock_get_hz(clk_sys);
+    if (sys_hz % 12000000u)
+        printf("[usb] WARNING: PIO-USB needs clk_sys a multiple of 12 MHz, "
+               "have %lu Hz\n", (unsigned long)sys_hz);
+
+    pio_usb_configuration_t pio_cfg = PIO_USB_DEFAULT_CONFIG;
+    pio_cfg.pin_dp     = PIO_USB_DP_PIN;
+    pio_cfg.pio_tx_num = PIO_USB_PIO;
+    pio_cfg.pio_rx_num = PIO_USB_PIO;
+    pio_cfg.tx_ch      = PIO_USB_DMA_CH;
+    tuh_configure(BOARD_TUH_RHPORT, TUH_CFGID_RPI_PIO_USB_CONFIGURATION, &pio_cfg);
+    printf("[usb] host on PIO-USB: D+ GP%d, D- GP%d, pio%d, DMA %d\n",
+           PIO_USB_DP_PIN, PIO_USB_DP_PIN + 1, PIO_USB_PIO, PIO_USB_DMA_CH);
+#endif
     tuh_init(BOARD_TUH_RHPORT);
+#if USB_CDC_CONSOLE
+    usb_console_init();
+#endif
     memset(&prev_kbd_report, 0, sizeof(prev_kbd_report));
     memset(&prev_mouse_report, 0, sizeof(prev_mouse_report));
     cumulative_dx = 0;

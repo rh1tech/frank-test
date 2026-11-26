@@ -15,6 +15,15 @@
 // and its WS2812 is GP46, which here is the console TX. The package,
 // the flash part and the flash size are all these two agree on.
 //
+// FRANK ZX takes this header too, and not as a near miss. Its console is
+// J2 on GP46/GP45, its I2C is GP2/GP3 and its card is SDIO on GP0-7 -
+// every line below is as true of it as of FRANK Next. A frank_zx.h would
+// be this file with the comments changed, and a sixth release image to
+// say the same thing; the descriptor is where the two boards differ, and
+// detection reads that at run time. (Its ESP-01 is not on the console:
+// it has a UART of its own on GP36/37, so the paragraph on U26 below is
+// about FRANK Next alone.)
+//
 // Copyright (c) 2026 Mikhail Matveev <xtreme@rh1.tech>
 // https://github.com/rh1tech/frank-test
 // SPDX-License-Identifier: GPL-3.0-or-later

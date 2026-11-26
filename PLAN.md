@@ -148,7 +148,7 @@ Each of these is a yes/no that only one or two boards can answer yes to.
 |---|---|---|
 | **PSRAM CS sweep** | QMI probe through the *uncached* XIP alias `0x15000000` on each candidate CS {0, 8, 47}; address-aliasing size check | narrows RP2350A to {micro, mini, zero} vs slave; RP2350B to {nyx, next, master} |
 | **Soft-SPI PSRAM** | manual 0x9F on GP31/32/33 (not QMI) | `megafrank` only |
-| **I2C scan** | 100 kHz, addresses 0x08–0x77, on each candidate's own pair — GP28/29, GP2/3 or GP38/39 — stopping at the first that answers | 0x68 DS3231 → {`megafrank`, `frank_next`, `xt8086`}; 0x18 TLV320 → `frank_next` only |
+| **I2C scan** | 100 kHz, addresses 0x08–0x77, on each candidate's own pair — GP28/29, GP2/3 or GP38/39 — stopping at the first that answers | 0x68 DS3231 → {`megafrank`, `frank_next`, `xt8086`}; 0x18 TLV320 → {`frank_next`, `zx`} |
 | **1-Wire ROM read** | reset + `0x33`, check family byte `0x01` and CRC8 | GP30 → `megafrank`, now the only board with a DS2401. Also yields a **unique per-unit serial** |
 | **Link doorbell** | raise DB_MS (GP41), wait 200 ms for DB_SM (GP42) | `frank_core2` / `frank_core2u` / `frank_next` master — the three share the link pins exactly, so this says a link is there and not which board it is |
 | **8266 talk** | send `AT\r\n` at 115200 on the board's ESP UART, look for `OK`. CH_PD and RST go to *buttons* on every board that carries a companion — no GPIO reaches them, so the ESP cannot be rebooted to make it announce itself and has to be spoken to instead | `minifrank`, `frank_pga`, `megafrank`, `oldskoolfrank`, `frank_next` |

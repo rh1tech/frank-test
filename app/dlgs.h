@@ -63,6 +63,11 @@ void dlg_help(const dlg_ctx_t *c);
  * and PS/2 keyboards feed it. */
 void dlg_keys(const dlg_ctx_t *c);
 
+/* The board's own key matrix, scanned directly - FRANK ZX's forty keys.
+ * Lights what is held, remembers what has answered, and names the pins
+ * of a row or column that has not. */
+void dlg_matrix(const dlg_ctx_t *c);
+
 /* Live button display for both controller ports, until Esc or Stop. */
 void dlg_nespad(const dlg_ctx_t *c);
 

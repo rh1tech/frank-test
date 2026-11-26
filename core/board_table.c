@@ -22,8 +22,8 @@
  * they contradict what the board diagrams suggest:
  *
  *  1. GP22 is the tape input on every board that has one, except the
- *     Core 2U revision (GP45) and frank_next (GP44, and a BC850 doing
- *     the squaring rather than a CD4069).
+ *     Core 2U revision (GP45), frank_next (GP44, and a BC850 doing the
+ *     squaring rather than a CD4069) and frank_zx (GP44, CD4069).
  *     On frank, megafrank and minifrank the CD4069 output does
  *     not reach the MCU directly — a config switch bridges it onto GP22
  *     (JP1 6<->7, S1 9<->3, S2 1<->4 respectively). The pin is therefore
@@ -42,9 +42,14 @@
  *     goes. So the rule is now without exceptions.
  *
  *  3. ESP CH_PD and RST go to buttons on every board that carries a
- *     companion; no GPIO reaches them. So the ESP has to be detected by
- *     talking to it (AT/OK) rather than by rebooting it and watching for
- *     a ROM banner.
+ *     companion except frank_zx; no GPIO reaches them. So the ESP has to
+ *     be detected by talking to it (AT/OK) rather than by rebooting it
+ *     and watching for a ROM banner.
+ *
+ *     frank_zx is the exception, and the first since the original FRANK
+ *     Next: its ESP-01's RST is on GP38 and GPIO0 on GP39, each with a
+ *     4K7 pull-up and buttons beside them. tests_esp.c still opens with
+ *     a bare AT, and uses the reset only for a module that stays silent.
  *
  *     The first FRANK Next was the exception — an ESP32 whose CHIP_PU
  *     and GPIO0 were on GP38/GP39 — and the second is not: its ESP8266EX
@@ -212,14 +217,28 @@ static const pinsig_entry_t sig_core2_master[] = {
  * a pull-up from a floating pin. Doing that to AD0-15 is contention with
  * a CPU that may be driving them, and doing it to GP28 or GP29 is
  * poking that CPU's reset and clock. The signature is therefore drawn
- * entirely from GP36 upward, which is enough on its own: eleven pins,
- * and no other RP2350B descriptor matches more than eight of them. */
+ * entirely from GP36 upward.
+ *
+ * Redrawn for the current revision, which changed three things this
+ * reads. The microSD lines gained pull-ups - 10K on DAT0, CD/DAT3 and
+ * CMD, none on CLK - so GP40, 41 and 43 read high where they used to
+ * float, and GP42 between them is kept as a float for the same reason
+ * sig_next keeps its SD clock: it is what makes the highs either side a
+ * card socket rather than a pull-up field. The console header went, so
+ * GP45 is a bare pad. And GP44 became the right channel's PWM, into 1K
+ * and 10 nF: a pad that phase B discharges and a capacitor then holds
+ * low, which would read as whatever the RC happened to do. Left out,
+ * like GP46 for the same reason.
+ *
+ * All of it from the netlist; confirm with FRANK_DUMP_PINSIG on the
+ * first board of this revision. */
 static const pinsig_entry_t sig_xt8086[] = {
-    { 36, PINSIG_FLOAT }, { 37, PINSIG_FLOAT },  /* VGA HS/VS, no pulls   */
-    { 38, PINSIG_HIGH  }, { 39, PINSIG_HIGH  },  /* I2C to the DS3231, 4K7*/
-    { 40, PINSIG_FLOAT }, { 41, PINSIG_FLOAT },  /* microSD on SPI1, and  */
-    { 42, PINSIG_FLOAT }, { 43, PINSIG_FLOAT },  /* not a pull-up on it   */
-    { 44, PINSIG_FLOAT }, { 45, PINSIG_FLOAT },  /* the UART header       */
+    { 36, PINSIG_FLOAT }, { 37, PINSIG_FLOAT },  /* HS/VS into U15, no pulls*/
+    { 38, PINSIG_HIGH  }, { 39, PINSIG_HIGH  },  /* I2C to the DS3231, 4K7 */
+    { 40, PINSIG_HIGH  }, { 41, PINSIG_HIGH  },  /* SD DAT0, CD/DAT3, 10K  */
+    { 42, PINSIG_FLOAT },                        /* SD CLK, deliberately not*/
+    { 43, PINSIG_HIGH  },                        /* SD CMD, 10K           */
+    { 45, PINSIG_FLOAT },                        /* nothing at all now    */
     { 47, PINSIG_HIGH  },                        /* PSRAM CE, 10K         */
 };
 
@@ -274,6 +293,85 @@ static const pinsig_entry_t sig_next[] = {
  * for ten microseconds, and doing that to SDA while SCL is high is an
  * I2C START. */
 
+/* frank_zx, which is FRANK Next's master with the link taken out and a
+ * keyboard put in - and that resemblance is the whole problem.
+ *
+ * Below GP20 the two are the same board: SDIO on GP0-7 with a 10K on
+ * every line but the clock, the TLV320 behind 4K7 on GP2/GP3, its I2S on
+ * GP8-11, HDMI on GP12-19. Both answer 0x18 on the bus, so tier 1 leaves
+ * exactly these two standing and the signature has to choose. sig_next's
+ * first seven entries are true of this board as well.
+ *
+ * What separates them is the top of the package. GP43 is the Core 2's
+ * famous slave-RUN pull-up, kept on FRANK Next and routed to nothing
+ * here; GP45 is FRANK Next's ESP mux input behind 10K and a 100R into a
+ * bare header pin here; GP40-42 are FRANK Next's link handshakes and
+ * unconnected here.
+ *
+ * GP38 and GP39 would separate them too - 4K7 pull-ups here, bus B's
+ * clock and valid there - and are left out on purpose. They are the
+ * ESP-01's RST and GPIO0, and phase B's way of asking about a pin is to
+ * drive it low: a reset pulse into the module, with its bootloader strap
+ * pulled low beside it on the next probe. Nothing tells the module the
+ * question was not meant for it.
+ *
+ * The rows and columns of the matrix are not here either: with no key
+ * down they float exactly as FRANK Next's link lines do, and a pin that
+ * reads the same on both boards is the dilution the note at the top of
+ * this section warns against.
+ *
+ * GP45 has a known way to be wrong. A USB-UART adapter on J2 drives its
+ * TX into that pin and holds it high. That costs one entry of twelve and
+ * is the one sig_next gets right on this board, which makes the scores
+ * 11/12 against 8/9 - closer than without the adapter (12/12 against
+ * 7/9), and still this board's.
+ *
+ * Drawn from the netlist; confirm with FRANK_DUMP_PINSIG on the first
+ * board. */
+static const pinsig_entry_t sig_zx[] = {
+    { 0, PINSIG_HIGH  },                       /* SD CMD, 10K            */
+    { 1, PINSIG_FLOAT },                       /* SD CLK                 */
+    { 4, PINSIG_HIGH  }, { 5, PINSIG_HIGH  },
+    { 6, PINSIG_HIGH  }, { 7, PINSIG_HIGH  },  /* SD DAT0-2, CD/DAT3, 10K*/
+    { 40, PINSIG_FLOAT }, { 41, PINSIG_FLOAT },
+    { 42, PINSIG_FLOAT },                      /* unconnected            */
+    { 43, PINSIG_FLOAT },                      /* where FRANK Next has 10K*/
+    { 45, PINSIG_FLOAT },                      /* J2 RX through 100R     */
+    { 47, PINSIG_HIGH  },                      /* PSRAM CE, 10K          */
+};
+
+/* FRANK Z0, which carries FRANK Next's codec and none of its pins.
+ *
+ * The TLV320 answers 0x18 here too - on GP10/GP11 rather than GP2/GP3 -
+ * so tier 1 leaves this board, FRANK Next and FRANK ZX standing and the
+ * signature has to choose. The card is what does it. It is SPI on the
+ * fleet's GP4-7, with a 10K on DAT0, CD/DAT3 and CMD and none on CLK, so
+ * GP6 floats where the other two have DAT2 behind 10K, and GP0/GP1 are
+ * bare header pins where theirs are the card's CMD and CLK.
+ *
+ * GP28, GP43 and GP45 are bare header pins as well. GP43 and GP45 are
+ * what FRANK Next pulls up and GP28 is what the PiZero does, which keeps
+ * this board clear of both if the codec ever fails to answer and tier 1
+ * lets the whole class through.
+ *
+ * Nothing from the codec's own pins. GP23-26 go straight into its inputs
+ * and float exactly as an unused pad does, which says nothing, and
+ * GP10/GP11 are the I2C pair that pinsig_score() will not probe.
+ *
+ * Drawn from the netlist; confirm with FRANK_DUMP_PINSIG on the first
+ * board. Scored against the netlists of the other two: 10/12 for ZX
+ * and 5/9 for Next on this board; 8/10 for this one on a ZX and 6/10
+ * on a Next. */
+static const pinsig_entry_t sig_z0[] = {
+    { 0, PINSIG_FLOAT }, { 1, PINSIG_FLOAT },  /* J1 pins 13/36, bare    */
+    { 4, PINSIG_HIGH  }, { 5, PINSIG_HIGH  },  /* SD DAT0, CD/DAT3, 10K  */
+    { 6, PINSIG_FLOAT },                       /* SD CLK, no pull        */
+    { 7, PINSIG_HIGH  },                       /* SD CMD, 10K            */
+    { 28, PINSIG_FLOAT },                      /* J1 pin 38, bare        */
+    { 43, PINSIG_FLOAT }, { 45, PINSIG_FLOAT },/* J1 pins 19/16, bare    */
+    { 47, PINSIG_HIGH  },                      /* PSRAM CE, 10K          */
+};
+
 /* ------------------------------------------------------------------ */
 /* Descriptors                                                         */
 /* ------------------------------------------------------------------ */
@@ -313,13 +411,13 @@ static const pinsig_entry_t sig_next[] = {
     .sd_dat0 = NC, .sd_cs = NC, .sd_clk = NC, .sd_cmd = NC, \
     .sd_dat1 = NC, .sd_dat2 = NC, \
     .i2s_data = NC, .i2s_clk_base = NC, .i2s_mclk = NC, \
-    .speaker = NC, \
+    .pwm_l = NC, .pwm_r = NC, \
     .pcm_i2s_data = NC, .pcm_i2s_clk_base = NC, \
     .video_base = NC, \
     .psram_cs = NC, .psram_soft_sclk = NC, \
     .psram_soft_mosi = NC, .psram_soft_miso = NC, \
     .led_ws2812 = NC, .led_plain = NC, \
-    .esp_uart_tx = NC, .esp_uart_rx = NC, .esp_chip_pu = NC, \
+    .esp_uart_tx = NC, .esp_uart_rx = NC, .esp_reset = NC, \
     .esp_gpio0 = NC, .esp_gpio2 = NC, \
     .pad_latch = NC, .pad_clk = NC, .pad_d1 = NC, .pad_d2 = NC, \
     .tape_in = NC, \
@@ -328,6 +426,8 @@ static const pinsig_entry_t sig_next[] = {
     .pio_usb_dp = NC, \
     .ay_rclk = NC, .ay_srclk = NC, .ay_ser = NC, \
     .dip = NC, \
+    .kbd_col_base = NC, .kbd_col_len = 0, \
+    .kbd_row_base = NC, .kbd_row_len = 0, \
     .host_bus_base = NC, .host_bus_len = 0, \
     .host_clk = NC, .host_reset = NC, .host_ready = NC, \
     .link_a_data = NC, .link_b_data = NC, \
@@ -778,36 +878,54 @@ const frank_board_desc_t frank_board_table[] = {
      * chipset: clock generator, wait-state logic, memory and every
      * peripheral. That takes GP0-29, which is why nothing this firmware
      * normally expects is where it normally is — microSD moves to
-     * GP40-43, the console to GP44/45, I2C to GP38/39 and video to
-     * GP30-37.
+     * GP40-43, I2C to GP38/39 and video to GP30-37.
      *
-     * VIDEO IS VGA, AND ONLY VGA.
+     * This is the current revision, and it is not the one this entry was
+     * first written from. The old descriptor is not kept beside it, on
+     * the reasoning that retired the first FRANK Next's: both answer to
+     * the same name, and its signature would now claim pins that read
+     * the other way. What changed:
      *
-     * There are two connectors and one signal. GP30-37 drive a resistor
-     * ladder — 800R/400R per channel, two bits each, syncs on GP36/37 —
-     * which reaches the DSUB-15 at J11 directly and also feeds U16, an
-     * MS9288A that converts that analogue VGA back up to TMDS for the
-     * HDMI socket at J12. So the HDMI connector carries VGA that has
-     * been through a converter, and the firmware has no HDMI path to
-     * offer: CAP_VIDEO_HDMI is not declared, and video_detect.c's
-     * "a VGA-only board is the one case where the verdict still stands"
-     * applies here and nowhere else.
+     *   - Sound is stereo: GP46 left, GP44 right, each through 1K and
+     *     10 nF into half an LM358. It was one pin, GP46.
+     *   - The console header J1 is gone. GP44 was its TX and is now the
+     *     right channel; GP45 was its RX and goes nowhere. J5 is SWD and
+     *     nothing else. See boards/frank_xt8086.h.
+     *   - The DSUB-15 is gone, so the only video socket is HDMI.
+     *   - The microSD lines gained pull-ups, which is what sig_xt8086
+     *     now reads.
+     *   - The 8086's clock goes through a 74HCT04 to reach 5 V, and its
+     *     RESET has a 10K pull-up, so a GP28 left alone holds the CPU in
+     *     reset as well as unclocked.
+     *
+     * VIDEO IS VGA, ON AN HDMI SOCKET.
+     *
+     * GP30-37 drive a resistor ladder — 806R/402R per channel, two bits
+     * each, syncs on GP36/37 through 100R — into U15, an MS9288A, which
+     * digitises that analogue VGA and sends it out as TMDS on J9. There is
+     * no other connector. So the firmware generates VGA and the operator
+     * plugs in an HDMI cable, and it has no HDMI path of its own to offer:
+     * CAP_VIDEO_HDMI is not declared, and video_detect.c's "a VGA-only
+     * board is the one case where the verdict still stands" applies here
+     * and nowhere else.
      *
      * The pin order is the fleet's, one octave up: B0 B1 G0 G1 R0 R1 HS
      * VS from video_base, which is the same byte the HSTX VGA backend
      * builds. What is different is the base. HSTX is hard-wired to
      * GP12-19 on this silicon and those pins are AD12-A19 here, so the
      * hardware backend cannot serve this board and must not try — see
-     * ui_video_vga.c, which now refuses any base but 12. The PIO VGA
-     * backend takes it instead, exactly as PIO HDMI took the PiZero, and
-     * like that path it scans 320x240 and so draws the text page rather
-     * than the desktop.
+     * ui_video_vga.c, which refuses any base but 12. The PIO VGA backend
+     * takes it instead, exactly as PIO HDMI took the PiZero, and like
+     * that path it scans 320x240 and so draws the text page rather than
+     * the desktop.
      *
-     * AUDIO IS ONE PIN.
+     * NO TAPE INPUT.
      *
-     * GP46 through JP1/JP2/JP3/JP4 to the buzzer, the 3.5 mm jack, or
-     * the MS9288A's analogue input so the converted HDMI carries sound.
-     * No DAC, no mux, no second channel: CAP_AUDIO_PWM. */
+     * dino_z80, which shares much of this layout, has one on GP45. This
+     * board does not: GP45 is a bare pad. Nor is dino_z80 a board this
+     * descriptor can stand in for - its GP38/39 are the Z80's INT and
+     * NMI rather than an I2C bus, and its clock and reset are the other
+     * way round on GP28/29. */
     .id = FRANK_BOARD_XT8086, .name = "xt8086", .slug = "xt8086",
     .mcu = FRANK_MCU_RP2350B, .role = FRANK_ROLE_SINGLE,
     .caps = CAP_VIDEO_VGA
@@ -817,14 +935,14 @@ const frank_board_desc_t frank_board_table[] = {
           | CAP_USB_DEVICE | CAP_USB_HOST | CAP_USB_HUB | CAP_USB_MUX
           | CAP_HOST_8086,
     .pins = { PINS_NONE,
-              /* J1, and not GP0/1: those are AD0 and AD1. */
-              .uart_tx = 44, .uart_rx = 45,
+              /* No console UART. J1 was GP44/45 and is gone; GP44 is the
+               * right channel now. */
               /* SPI1 — GP40-43 have no SPI0 mapping. Same DAT0 / CD-DAT3
                * / CLK / CMD order as the rest of the fleet, four pins
                * higher up. */
               .sd_dat0 = 40, .sd_cs = 41, .sd_clk = 42, .sd_cmd = 43,
               .video_base = 30,
-              .speaker = 46,
+              .pwm_l = 46, .pwm_r = 44,
               .psram_cs = 47,
               .i2c_sda = 38, .i2c_scl = 39,
               /* GP0-29 belong to U5. Declared as a run so the short
@@ -836,14 +954,130 @@ const frank_board_desc_t frank_board_table[] = {
     .flash_bytes = 16u * 1024u * 1024u,      /* U7, W25Q128JVPIQ  */
     .psram_bytes = 8u * 1024u * 1024u,       /* U8, ESP-PSRAM64H  */
     .manual_note = "The 8086 (U5) has no clock unless firmware makes one on "
-                   "GP29, so it executes nothing and its bus stays high-Z - "
-                   "which is what lets the rig test the rest of the board. "
-                   "Nothing here starts it. S2 grounds the VGA ladder's 75R "
-                   "terminations: with it open the picture is roughly double "
-                   "level and the HDMI converter sees the same. S1 selects "
-                   "the USB mux. JP1-JP4 send GP46 to the HDMI converter, "
-                   "the jack, or the buzzer - one at a time. LD1 is on "
-                   "GP25/BHE and belongs to the CPU, not to the firmware.",
+                   "GP29, and R69 holds it in reset unless GP28 is driven, "
+                   "so it executes nothing and its bus stays high-Z - which "
+                   "is what lets the rig test the rest of the board. Nothing "
+                   "here starts it. Video is VGA through the MS9288A to the "
+                   "HDMI socket; there is no VGA connector. S2-1/S2-2 put "
+                   "left/right onto the HDMI audio, S2-3 turns on the "
+                   "speaker, which gets the two mixed - only the jack tells "
+                   "left from right. JP4-JP6 bridge the same three. S1 "
+                   "selects the USB "
+                   "mux. No UART header: the console is SWD on J5 only. D1 "
+                   "is on GP25/BHE and belongs to the CPU.",
+},
+
+/* ---------------------------------------------------------------- */
+{
+    /* FRANK ZX: one RP2350B, a Spectrum's forty keys, and FRANK Next's
+     * peripherals without its second processor.
+     *
+     * Everything below GP20 is FRANK Next's master pin for pin — SDIO on
+     * GP0-7, the TLV320DAC3100 on I2C GP2/GP3 with its I2S on GP8-11 (each
+     * through 33R here), HDMI on GP12-19 — and so are the console on J2
+     * (GP46/GP45), PSRAM CE on GP47 and the tape input on GP44, though a
+     * CD4069 squares it here rather than a BC850. There is no DS3231.
+     *
+     * Where the link was, there is a keyboard. Ten columns on GP20-29
+     * (GP28/29 through 100R) and four rows on GP30-33, one MX switch and
+     * one 1N4148W per key, cathode to the column. K<row><col> on the
+     * board, and the switches sit on a plain 4x10 grid in that order —
+     * the Spectrum's own arrangement, so row 0 is 1-0, row 3 is CAPS
+     * SHIFT to SPACE. The legends are not in the design files; the
+     * names in app/dlg_matrix.c are the Spectrum's.
+     *
+     * And an ESP-01 on its own UART, GP36/GP37, with something no other
+     * board in the fleet gives it: RST on GP38 and GPIO0 on GP39. CH_PD
+     * is a 10K to 3V3 and nothing else.
+     *
+     * Two LEDs, both this chip's: LD2, blue, on GP34 through 1K, and LD1,
+     * a WS2812B-2020, on GP35. */
+    .id = FRANK_BOARD_ZX, .name = "FRANK ZX", .slug = "zx",
+    .mcu = FRANK_MCU_RP2350B, .role = FRANK_ROLE_SINGLE,
+    .caps = CAP_VIDEO_HDMI
+          | CAP_AUDIO_I2S | CAP_AUDIO_CODEC_I2C
+          | CAP_SD | CAP_SD_4BIT | CAP_PSRAM_QMI
+          | CAP_I2C | CAP_TAPE_IN | CAP_KBD_MATRIX
+          | CAP_USB_DEVICE | CAP_USB_HOST | CAP_USB_HUB | CAP_USB_MUX
+          | CAP_ESP01 | CAP_LED_PLAIN | CAP_LED_WS2812,
+    .pins = { PINS_NONE,
+              /* J2, as on FRANK Next, and for the same reason: GP0/GP1
+               * are the card's CMD and CLK. Pin 1 of the header is GP45
+               * and pin 3 is GP46, which is the other way round from
+               * the Core 2's J2 - GP46 is the TX either way, because it
+               * is the only one of the two that can be. */
+              .uart_tx = 46, .uart_rx = 45,
+              .sd_cmd = 0, .sd_clk = 1, .sd_dat0 = 4,
+              .sd_dat1 = 5, .sd_dat2 = 6, .sd_cs = 7,
+              .i2s_clk_base = 9, .i2s_data = 11, .i2s_mclk = 8,
+              .video_base = 12, .psram_cs = 47,
+              .i2c_sda = 2, .i2c_scl = 3,
+              .tape_in = 44,
+              .led_plain = 34, .led_ws2812 = 35,
+              .esp_uart_tx = 36, .esp_uart_rx = 37,
+              .esp_reset = 38, .esp_gpio0 = 39,
+              .kbd_col_base = 20, .kbd_col_len = 10,
+              .kbd_row_base = 30, .kbd_row_len = 4 },
+    SIG(sig_zx),
+    .flash_bytes = 16u * 1024u * 1024u,      /* U2, W25Q128JVPIQ  */
+    .psram_bytes = 8u * 1024u * 1024u,       /* U1, APS6404L      */
+    .manual_note = "S9 selects the USB mux: the USB-C port, or the hub and "
+                   "its three USB-A ports. The ESP-01's RST and GPIO0 are "
+                   "on GP38/GP39, so a silent module is reset once before "
+                   "the row gives up. The keyboard is Tests > ZX Keyboard; "
+                   "CAPS SHIFT + SPACE closes it from the board itself.",
+},
+
+/* ---------------------------------------------------------------- */
+{
+    /* FRANK Z0: one RP2350B on a Pi Zero-sized board, with the fleet's
+     * card and video pins and a 40-pin Raspberry Pi header for most of
+     * the rest.
+     *
+     * microSD is SPI on GP4-7 in the usual order and HDMI is HSTX on
+     * GP12-19, so both take the shared drivers unchanged. The audio is
+     * FRANK Next's TLV320DAC3100, but on other pins: I2C on GP10/GP11
+     * behind 4K7 (also J1 pins 3/5, the Pi's SDA/SCL), DIN on GP23, MCLK
+     * GP24, BCLK GP25, WCLK GP26. The driver runs its PLL from BCLK, so
+     * MCLK is recorded and never driven. Both of the codec's outputs are
+     * wired: the class-D pair to J3, and the headphone pair to J4
+     * through 100 uF.
+     *
+     * Two USB-C ports. J8 is the native USB, device only (5K1 on CC). J7
+     * is a PIO-USB port on GP21/GP22 through 22R - also 5K1 on CC, so a
+     * host cable or adapter is needed to plug a device in.
+     *
+     * The console is the Pi's UART on J1 pins 8/10, GP8/GP9, which is
+     * UART1, in the z0 image (boards/frank_z0.h). That image also puts
+     * the USB HID host on J7's PIO-USB port and a CDC console on J8. The
+     * rp2350b image still runs here, with its console on GP0/GP1 - bare
+     * J1 pins 13/36 - and no keyboard, since its host is on J8. Every
+     * other J1 pin goes nowhere but the header; docs/pinouts.txt has the
+     * map.
+     *
+     * One plain LED, LD2, blue through 100R on GP20. LD1 is the power
+     * LED. The codec's RESET is an RC on its own, so no GPIO reaches it
+     * and the driver's software reset is the only one. */
+    .id = FRANK_BOARD_Z0, .name = "FRANK Z0", .slug = "z0",
+    .mcu = FRANK_MCU_RP2350B, .role = FRANK_ROLE_SINGLE,
+    .caps = CAP_VIDEO_HDMI
+          | CAP_AUDIO_I2S | CAP_AUDIO_CODEC_I2C
+          | CAP_SD | CAP_PSRAM_QMI | CAP_I2C
+          | CAP_USB_DEVICE | CAP_PIO_USB | CAP_LED_PLAIN,
+    .pins = { PINS_NONE, PINS_SD_SPI,
+              .uart_tx = 8, .uart_rx = 9,
+              /* TLV320: BCLK/WCLK/DIN, as on FRANK Next. */
+              .i2s_clk_base = 25, .i2s_data = 23, .i2s_mclk = 24,
+              .video_base = 12, .psram_cs = 47,
+              .i2c_sda = 10, .i2c_scl = 11,
+              .led_plain = 20, .pio_usb_dp = 21 },
+    SIG(sig_z0),
+    .flash_bytes = 16u * 1024u * 1024u,      /* U4, W25Q128JVPIQ  */
+    .psram_bytes = 8u * 1024u * 1024u,       /* U1, APS6404L      */
+    .manual_note = "Speaker on J3, headphones on J4 (L/GND/R). Use the z0 "
+                   "image: keyboard and mouse on J7 (PIO-USB, GP21/GP22), "
+                   "USB console on J8, UART console on J1 pins 8/10. The "
+                   "rp2350b image runs too, without a keyboard.",
 },
 
 };

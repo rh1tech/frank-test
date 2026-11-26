@@ -114,6 +114,9 @@ static ui_menu_item_t tests_items[] = {
      * noticed because nothing listed the shortcuts until F1. */
     { "PS/2 Ports...",       'K', false, false, CMD_PS2 },
     { "Keyboard...",         'Y', true,  false, CMD_KEYS },
+    /* The board's own keys, as opposed to a keyboard plugged into it.
+     * Z for ZX, and free: nothing else in any menu had it. */
+    { "ZX Keyboard...",      'Z', false, false, CMD_MATRIX },
     { "LEDs...",             'L', false, false, CMD_LED },
     { "Tape In...",          'N', false, false, CMD_TAPE },
 };

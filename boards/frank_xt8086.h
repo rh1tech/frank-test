@@ -10,7 +10,8 @@
 // where the default SPI is — are both different here, and both would be
 // wrong in a way that matters. frank_b.h puts the console on GP0/GP1;
 // on this board those are the CPU's AD0 and AD1, so a shared header
-// would have every printf drive two lines of a live address bus. The
+// would have every printf drive two lines of a live address bus. And
+// this header's answer is now "nowhere" - see below. The
 // microSD is on SPI1 at GP40-43 rather than SPI0 at GP4-7 for the same
 // underlying reason: everything below GP30 belongs to the 8086.
 //
@@ -39,27 +40,27 @@ pico_board_cmake_set_default(PICO_PIO_USE_GPIO_BASE, 1)
 #define PICO_PIO_USE_GPIO_BASE 1
 #endif
 
-// --- UART (J1: pin 1 = TX, pin 3 = RX) ---
-// GP44/GP45, which is still UART0: the peripheral's pin map repeats
-// every sixteen GPIOs in blocks of four, and GP44-47 lands back on
-// UART0 just as GP0-3 does.
-#ifndef PICO_DEFAULT_UART
-#define PICO_DEFAULT_UART 0
-#endif
-#ifndef PICO_DEFAULT_UART_TX_PIN
-#define PICO_DEFAULT_UART_TX_PIN 44
-#endif
-#ifndef PICO_DEFAULT_UART_RX_PIN
-#define PICO_DEFAULT_UART_RX_PIN 45
-#endif
+// --- UART ---
+// None, deliberately, and not by omission.
+//
+// This said GP44/GP45, J1's pins, and the current revision has no J1. It
+// took GP44 for the right audio channel - 1K and 10 nF into an LM358 -
+// and left GP45 connected to nothing. A console still declared there
+// would send every printf into the right speaker as a burst of 115200
+// baud, and the audio test would then find its pin owned by a UART.
+//
+// With no default UART the SDK's stdio_uart_init() does nothing at all,
+// so the image has no serial console: the log is lost unless something
+// reads it over SWD (J5). USB CDC is not the answer either, because the
+// controller is a HID host so a keyboard can drive the interface. Code
+// that compares pins against the console's checks that one is defined.
 
 // --- LED ---
-// There is no firmware LED. LD1 hangs off GP25, which is the 8086's
+// There is no firmware LED. D1 hangs off GP25, which is the 8086's
 // ~BHE — the CPU lights it, and declaring it here would invite SDK
-// helpers to drive a pin the CPU also drives. LD2 is wired to 3V3 and
-// only says the board has power.
+// helpers to drive a pin the CPU also drives.
 
-// --- SPI (microSD, J4) ---
+// --- SPI (microSD, J3) ---
 // SPI1, because GP40-43 have no SPI0 mapping at all.
 #ifndef PICO_DEFAULT_SPI
 #define PICO_DEFAULT_SPI 1
@@ -77,7 +78,7 @@ pico_board_cmake_set_default(PICO_PIO_USE_GPIO_BASE, 1)
 #define PICO_DEFAULT_SPI_CSN_PIN 41
 #endif
 
-// --- I2C (DS3231, U15) ---
+// --- I2C (DS3231, U14) ---
 // I2C1 on GP38/GP39. The firmware bit-bangs this bus rather than using
 // the peripheral, but the mapping is declared so the numbers are in one
 // place with the rest.

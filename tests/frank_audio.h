@@ -58,10 +58,10 @@ const char *audio_src_name(audio_src_t s);
  * channel the hardware was never going to reproduce is how "Silent" gets
  * pressed about a speaker that works.
  *
- * One for PWM too, but only on a board that reaches it through a single
- * speaker pin rather than through the two-pin audio mux — which is why
- * this takes the board. xt8086's GP46 is one pin into one buzzer, and it
- * is the whole of the board's sound. */
+ * One for PWM too, but only on a board whose PWM is a single pin of its
+ * own rather than a pair — which is why this takes the board. xt8086 was
+ * that board until its right channel arrived on GP44; nothing in the
+ * table is now, and the case stays because it costs one comparison. */
 int audio_src_passes(const detect_result_t *d, audio_src_t s);
 
 /* What to call pass `ch` of this source, on screen and in the log. Takes
@@ -71,8 +71,8 @@ const char *audio_channel_name(const detect_result_t *d, audio_src_t s, int ch);
 
 /* The capabilities a board must declare for this source to be reachable.
  * More than one bit where a source is reached differently on different
- * boards: PWM is the audio mux's fourth input on megafrank and a lone
- * speaker pin on xt8086, and either will do. */
+ * boards: PWM is the audio mux's fourth input on megafrank and a pair of
+ * pins of its own on xt8086, and either will do. */
 frank_caps_t audio_src_cap(audio_src_t s);
 
 /* Is this source usable on the detected board? False when the board

@@ -63,7 +63,9 @@ page instead of a shrunken copy of the desktop.
 | FRANK Core 2 | RP2350B + RP2350A | Inter-processor link. One descriptor covers Core 2 and Core 2U; the U revision adds tape and a USB hub |
 | FRANK Next | RP2350B + RP2350A | Inter-processor link, same as the Core 2's. TLV320 codec, SDIO 4-bit card, ESP8266 on the console UART |
 | Waveshare RP2350-PiZero ("Z0pa") | RP2350B | HDMI on GP32-39, driven from the PIO; optional PCM5122 audio hat |
-| xt8086 | RP2350B + 8086 | The RP2350 is the 8086's whole chipset, so GP0-29 are a CPU bus. VGA only, on GP30-37; one PWM pin for sound |
+| xt8086 | RP2350B + 8086 | The RP2350 is the 8086's whole chipset, so GP0-29 are a CPU bus. VGA on GP30-37, converted to HDMI by an MS9288A; stereo PWM on GP46/GP44; no console UART |
+| FRANK ZX | RP2350B | FRANK Next's peripherals without the link or the RTC, plus a 40-key Spectrum matrix on GP20-33 and an ESP-01 whose reset reaches a GPIO |
+| FRANK Z0 | RP2350B | Pi Zero size. TLV320 codec on I²C GP10/GP11 and I²S GP23-26, speaker and headphone outputs, PIO-USB on GP21/22, 40-pin Pi header |
 
 An unidentified board still boots and draws the screen. It assumes only the
 conventions the whole fleet shares: video on GP12-19, microSD on GP4-7, I²S on
@@ -98,9 +100,10 @@ GPIO the package does not have.
 | FRANK PGA | `rp2350b` — a PGA2350 is always the B package |
 | FRANK | whichever module is in the socket: a Pico 2 is `rp2350a`, a Pico Plus 2 is `rp2350b` |
 | FRANK Core 2, Core 2U — master | `rp2350b` |
+| FRANK Z0 | `z0` — the same program as `rp2350b`, with the USB keyboard on J7's PIO-USB port, a USB console on J8 and the UART console on Pi header pins 8/10 |
 | FRANK Core 2, Core 2U, FRANK Next — slave | `slave` |
-| FRANK Next — master | `next` — the same program as `rp2350b`, with the console moved |
-| xt8086 | `xt8086` — the same program as `rp2350b`, with the console moved |
+| FRANK Next — master, FRANK ZX | `next` — the same program as `rp2350b`, with the console moved |
+| xt8086 | `xt8086` — the same program as `rp2350b`, with no console at all |
 
 The slave image is a different program: the link peer the master talks to. Flash
 it to the second chip of a Core 2, Core 2U or FRANK Next, or "Processor link" and
@@ -111,11 +114,17 @@ The `next` and `xt8086` images are not different programs — everything peculia
 to those boards is in their descriptors, which is where board differences belong.
 The one thing a descriptor cannot move is the console UART, because stdio is up
 long before detection runs, and `rp2350b` puts it on GP0/GP1. On xt8086 those are
-the 8086's AD0 and AD1; on FRANK Next they are the microSD's CMD and CLK. The
-generic image would drive two lines of a live CPU's address bus with every
-`printf` in the first case and the card's command line in the second. Each image
-is the same firmware with its console where its own header says: GP44/GP45 for
-xt8086, GP46/GP45 for FRANK Next.
+the 8086's AD0 and AD1; on FRANK Next and FRANK ZX they are the microSD's CMD and
+CLK. The generic image would drive two lines of a live CPU's address bus with
+every `printf` in the first case and the card's command line in the second. Each
+image is the same firmware with its console where its own header says: GP46/GP45
+for FRANK Next and FRANK ZX, which wire J2 identically and so share an image, and
+nowhere at all for xt8086.
+
+That last one is not an oversight. The current xt8086 has no UART header: the pin
+that was its TX, GP44, is now the right audio channel, and the one that was its
+RX goes nowhere. A console declared there would play every `printf` through the
+right speaker. Its log is reachable over SWD on J5, and not otherwise.
 
 ---
 
@@ -137,6 +146,7 @@ pointing device at all, so that is not a nicety.
 | `A` | Run All |
 | `E` | Run Selected |
 | `Y` | Keyboard test |
+| `Z` | ZX keyboard test, on a board with its own key matrix |
 | `?` | Key help on the console |
 
 `F1` is the one to remember. It lists the rest, works with a menu open, and
@@ -192,11 +202,18 @@ and size.
 on some boards and not others. The I²C sweep tries each candidate's bus in turn
 and stops at the first that answers, which is a safety property as much as a
 saving: bit-banging a bus onto pins that are something else on the board in front
-of you drives them. Three pairs are in the table and none is idle elsewhere:
+of you drives them. Four pairs are in the table and none is idle elsewhere:
 GP28/GP29 is MegaFRANK's and FRANK PGA's but FRANK Next's link clock, GP2/GP3 is
-FRANK Next's but xt8086's AD2 and AD3, and GP38/GP39 is xt8086's but FRANK Next's
-other link clock. Every board answers on its own pair first, so in practice none
+FRANK Next's but xt8086's AD2 and AD3, GP38/GP39 is xt8086's but FRANK Next's
+other link clock, and GP10/GP11 is FRANK Z0's but the I²S clocks into a DAC
+elsewhere. Every board answers on its own pair first, so in practice none
 reaches another's.
+
+FRANK ZX is where "in practice" carries weight. Its codec answers on GP2/GP3 and
+the sweep stops there, but a ZX whose codec is silent goes on to GP38/GP39 — which
+on that board are the ESP-01's RST and GPIO0. That can leave the module in its
+bootloader, so the ESP row on that board resets it once before it gives up: one
+fault should not report as two.
 
 **Fingerprint.** Pins get pulled up, released, and classified by how they settle.
 Scoring is a *ratio* of pins matched, not a count, so a board with seven
@@ -488,11 +505,14 @@ whatever board they sit on.
 **PWM on xt8086** is the whole of that board's sound and reaches it differently
 from everywhere else. On the FRANK boards PWM is the fourth input of the audio
 mux, a pair of pins that are the I²S ones wearing another function; on xt8086
-there is no mux and no DAC, just GP46 into a set of links. So it makes one pass
-rather than three, is named *Mono* rather than *Left*, and the dialog says which
-link to move — JP1 sends it to the HDMI converter's analogue input, JP2 to the
-3.5 mm jack, JP3 and JP4 to the buzzer. Listening at the jack with the link set
-to the buzzer sounds precisely like a dead output.
+there is no mux and no DAC, just GP46 for the left channel and GP44 for the right,
+each through an RC filter and an LM358 follower. It used to be one pin into one
+buzzer and made a single *Mono* pass; it makes the usual three now. The 3.5 mm
+jack is always fed. S2-1 and S2-2 add left and right to the HDMI converter's
+audio, and S2-3 turns on the speaker — which gets the two channels mixed, so only
+the jack can tell you a *Left* pass came out of the left. Listening to the monitor
+with S2-1 open sounds precisely like a dead output, which is why the dialog says
+so.
 
 On a board with an audio mux the dialog tells you which switch positions that
 source needs. The mux is a 4:1 selector rather than two enables, so setting both
@@ -516,6 +536,25 @@ arriving with nothing lighting is a keyboard talking in codes this table does no
 have. There is no numeric pad and no F-row above `F1`, because plenty of
 keyboards do not have them and a key that cannot be pressed reads as a fault.
 `Esc` closes the dialog on *release*, since it has to light like every other key.
+
+### ZX keyboard, `Tests` ▸ `ZX Keyboard` (`Z`)
+
+FRANK ZX's own forty keys, scanned straight off the matrix rather than through a
+keyboard controller: one column driven low at a time, the rows read with the pads'
+pull-ups, and a diode per key so any number can be held at once. Each key lights
+while held and stays marked once it has answered, with a count of how many of the
+forty have and, near the end, which are still missing.
+
+A matrix fault is a pattern rather than a key, so the GPIO for every row and
+column is printed beside the grid — a column that never lit names the pin to
+probe. The scan also reports three wiring faults on its own, in red, without a
+key being pressed: a row held low, a column held low, and two columns shorted
+together.
+
+The legends are the Spectrum's, in the order the switches sit on the board; the
+design files place the switches and do not say what is printed on them. `Esc` on
+a USB or PS/2 keyboard closes it, and so does CAPS SHIFT + SPACE on the board
+itself — BREAK, closing on release so both keys get to light first.
 
 ### PS/2 ports, `Tests` ▸ `PS/2 Ports` (`K`)
 
@@ -693,8 +732,9 @@ RESET, drive a clock, release, and count ALE pulses. It is not here because it
 has not been run on hardware, and a test that has not been is not evidence.
 
 Twenty-two of the thirty-three capability bits are tested or interactively
-covered today. The two new ones are xt8086's: `CAP_AUDIO_PWM` is covered by the
-Audio dialog, and `CAP_HOST_8086` is the untested one described above.
+covered today. Of the newer ones, xt8086's `CAP_AUDIO_PWM` is covered by the
+Audio dialog and `CAP_HOST_8086` is the untested one described above; FRANK ZX's
+`CAP_KBD_MATRIX` is covered by the ZX Keyboard dialog.
 [docs/ROADMAP.md](docs/ROADMAP.md) goes through the rest: what a test could
 honestly prove, what it could not, and a sensible order to do them in.
 
@@ -753,17 +793,21 @@ a binary cannot disagree with its own filename.
 ./release.sh 1.05
 ```
 
-That puts four files in `release/`:
+That puts six files in `release/`:
 
 - `frank-test_1_05_rp2350a.uf2`, the test firmware for the 30-GPIO package
 - `frank-test_1_05_rp2350b.uf2`, the same program for the 48-GPIO package
-- `frank-test_1_05_xt8086.uf2`, the same program again with its console moved
-- `frank-test_1_05_slave.uf2`, the link peer for Core 2 and Core 2U
+- `frank-test_1_05_xt8086.uf2`, the same program again with no console
+- `frank-test_1_05_next.uf2`, the same program again with its console on
+  GP46/GP45, for FRANK Next and FRANK ZX
+- `frank-test_1_05_z0.uf2`, the same program again with the USB keyboard on the
+  PIO-USB port and its consoles on J8 and the Pi header, for FRANK Z0
+- `frank-test_1_05_slave.uf2`, the link peer for Core 2, Core 2U and FRANK Next
 
-The first three are one program that works out which board it is on at run time,
+The first five are one program that works out which board it is on at run time,
 so the split is by silicon rather than by board — the table under
-[Which image](#which-image) says which package a board takes, and why xt8086 is
-the one board that needs its own build.
+[Which image](#which-image) says which package a board takes, and why xt8086 and
+the `next` pair need builds of their own.
 
 ---
 

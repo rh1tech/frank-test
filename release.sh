@@ -8,20 +8,23 @@
 #
 # release.sh — build the release UF2s and stamp the version.
 #
-# Five images come out of this:
+# Six images come out of this:
 #
 #   rp2350a  the test firmware for the 30-GPIO package
 #   rp2350b  the test firmware for the 48-GPIO package
-#   xt8086   the same program again, for a board whose console and
-#            microSD are not where the rest of the fleet's are
-#   next     the same program again, for the FRANK Next master, whose
-#            console moved because its microSD took GP0/GP1
+#   xt8086   the same program again, for a board with no console UART
+#            and its microSD where the rest of the fleet's is not
+#   next     the same program again, for the FRANK Next master and for
+#            FRANK ZX, whose consoles moved because their microSD took
+#            GP0/GP1
+#   z0       the same program again, for FRANK Z0: console on the Pi
+#            header's UART, and the USB HID host on its PIO-USB port
 #   slave    the link peer. The inter-processor link cannot be tested from
 #            one end: "Processor link" and "Slave reset" report no answer
 #            unless the other chip is running this. One image serves the
 #            Core 2, Core 2U and FRANK Next slaves alike.
 #
-# The first four are the same program. Which one a board takes depends
+# The first five are the same program. Which one a board takes depends
 # only on the silicon in it and on where its console is, and the README
 # has the table.
 #
@@ -105,8 +108,8 @@ build_one() {
     fi
 }
 
-# Five images, and the split is by silicon rather than by board — with
-# two exceptions, which are the fourth and the fifth.
+# Six images, and the split is by silicon rather than by board — with
+# three exceptions, which are the third, the fourth and the fifth.
 #
 # The test firmware is one program: it works out which board it is on at
 # run time, so the only thing a build has to get right is the package.
@@ -123,8 +126,17 @@ build_one() {
 # AD1 and on frank_next are the microSD's CMD and CLK. An rp2350b image
 # would put every printf on a live CPU's address bus in the first case
 # and on a card's command line in the second, so each gets an image
-# whose console is where its own header says: GP44/GP45 for xt8086,
-# GP46/GP45 for frank_next.
+# whose console is where its own header says: nowhere for xt8086, whose
+# current revision took its old console TX for the right audio channel,
+# and GP46/GP45 for frank_next. frank_zx wires J2 the same way and takes
+# the next image rather than a sixth.
+#
+# FRANK Z0 does get one, and not for the console alone. GP0/GP1 are bare
+# header pins there, so rp2350b runs on it harmlessly; but the board's
+# native USB is device-only, so the keyboard has to be on its PIO-USB
+# port, and in TinyUSB that replaces the native host at compile time.
+# Its image puts the host there, the CDC console on the native port and
+# the UART console on the Pi header's GP8/GP9.
 #
 # The slave image is a different program: the link peer that the Core 2,
 # the Core 2U and now the FRANK Next masters talk to. It is RP2350A, but
@@ -140,6 +152,8 @@ build_one "xt8086"  app   app/build-rel-xt  frank_xt8086 \
           frank-test           "frank-test_${VERSION_US}_xt8086.uf2"
 build_one "next"    app   app/build-rel-next frank_next \
           frank-test           "frank-test_${VERSION_US}_next.uf2"
+build_one "z0"      app   app/build-rel-z0  frank_z0 \
+          frank-test           "frank-test_${VERSION_US}_z0.uf2"
 build_one "slave"   slave slave/build-release frank_core2u_slave \
           frank-core2u-slave   "frank-test_${VERSION_US}_slave.uf2"
 

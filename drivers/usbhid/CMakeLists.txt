@@ -42,15 +42,31 @@ if(USB_HID_ENABLED)
         tinyusb_board
     )
     
-    # If using PIO-USB for secondary USB port
+    # The host on a PIO-USB port rather than the native one (FRANK Z0's
+    # J7). From murm386 and murmheretic: Pico-PIO-USB 0.7.2, vendored in
+    # drivers/pio_usb, which TinyUSB's family script turns into
+    # tinyusb_pico_pio_usb because PICO_PIO_USB_PATH was set before
+    # pico_sdk_init() - see app/CMakeLists.txt.
     if(USB_HID_PIO_USB)
-        message(STATUS "USB HID using PIO-USB on GPIO${USB_HID_PIO_DP_PIN}")
+        message(STATUS "USB HID host on PIO-USB, D+ GPIO${USB_HID_PIO_DP_PIN}")
+        # One root port and 24 endpoints (murm386): a hub, a composite
+        # keyboard, a mouse and a pad, each with its control endpoint.
         target_compile_definitions(usbhid INTERFACE
             CFG_TUH_RPI_PIO_USB=1
-            USB_HOST_PIO_DP_PIN=${USB_HID_PIO_DP_PIN}
+            PIO_USB_DP_PIN=${USB_HID_PIO_DP_PIN}
+            PIO_USB_PIO=${USB_HID_PIO_NUM}
+            PIO_USB_DMA_CH=${USB_HID_PIO_DMA_CH}
+            PIO_USB_ROOT_PORT_CNT=1
+            PIO_USB_EP_POOL_CNT=24
         )
-        # Would need to link pio_usb library here if using PIO-USB
-        # target_link_libraries(usbhid INTERFACE pio_usb)
+        target_link_libraries(usbhid INTERFACE tinyusb_pico_pio_usb)
+        # The native port is free, so the CDC console runs there: a TinyUSB
+        # device next to the PIO-USB host. pico_stdio_usb cannot do it - it
+        # compiles to nothing once the host library is linked.
+        message(STATUS "  USB CDC console on the native USB port")
+        target_sources(usbhid INTERFACE ${CMAKE_CURRENT_LIST_DIR}/usb_console.c)
+        target_compile_definitions(usbhid INTERFACE USB_CDC_CONSOLE=1)
+        target_link_libraries(usbhid INTERFACE tinyusb_device pico_unique_id)
     endif()
 else()
     message(STATUS "USB HID Host disabled (use -DUSB_HID_ENABLED=1 to enable)")

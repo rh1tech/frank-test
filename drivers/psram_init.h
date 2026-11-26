@@ -17,4 +17,8 @@ void psram_init(uint cs_pin);
  * PSRAM_MAX_FREQ_MHZ; the overclock dialog moves it. */
 void psram_set_max_freq(unsigned mhz);
 
+/* Take the PSRAM out of QPI mode and reset it. Every software reboot does
+ * this first - see frank_reboot() in core/reboot.c. */
+void psram_reset_to_spi(void);
+
 #endif

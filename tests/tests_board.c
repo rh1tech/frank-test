@@ -373,7 +373,7 @@ static pinmask_t claimed_pins(const frank_board_desc_t *b) {
     claim(&m, p->sd_clk);       claim(&m, p->sd_cmd);
     claim(&m, p->sd_dat1);      claim(&m, p->sd_dat2);
     claim(&m, p->i2s_data);     claim(&m, p->i2s_mclk);
-    claim(&m, p->speaker);
+    claim(&m, p->pwm_l);        claim(&m, p->pwm_r);
     claim_run(&m, p->i2s_clk_base, 2);
     claim_run(&m, p->video_base, 8);
     claim(&m, p->psram_cs);
@@ -381,7 +381,7 @@ static pinmask_t claimed_pins(const frank_board_desc_t *b) {
     claim(&m, p->psram_soft_miso);
     claim(&m, p->led_ws2812);   claim(&m, p->led_plain);
     claim(&m, p->esp_uart_tx);  claim(&m, p->esp_uart_rx);
-    claim(&m, p->esp_chip_pu);  claim(&m, p->esp_gpio0);
+    claim(&m, p->esp_reset);    claim(&m, p->esp_gpio0);
     claim(&m, p->esp_gpio2);
     claim(&m, p->pad_latch);    claim(&m, p->pad_clk);
     claim(&m, p->pad_d1);       claim(&m, p->pad_d2);
@@ -390,6 +390,9 @@ static pinmask_t claimed_pins(const frank_board_desc_t *b) {
     claim(&m, p->onewire);      claim(&m, p->pio_usb_dp);
     claim(&m, p->ay_rclk);      claim(&m, p->ay_srclk);
     claim(&m, p->ay_ser);
+    /* The matrix has a job, and a held key would read as a short. */
+    claim_run(&m, p->kbd_col_base, p->kbd_col_len);
+    claim_run(&m, p->kbd_row_base, p->kbd_row_len);
     claim_run(&m, p->link_a_data, 10);
     claim_run(&m, p->link_b_data, 10);
     claim(&m, p->link_fs);      claim(&m, p->link_db_out);

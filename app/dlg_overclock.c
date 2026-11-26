@@ -50,6 +50,7 @@
 #include "dlgs.h"
 
 #include "oc_request.h"
+#include "reboot.h"
 #include "ui_desktop.h"
 #include "ui_gfx.h"
 #include "ui_input.h"
@@ -259,8 +260,7 @@ void dlg_overclock(const dlg_ctx_t *c) {
                     oc_request_set(&r);
                     stdio_flush();
                     sleep_ms(50);
-                    watchdog_reboot(0, 0, 0);
-                    while (true) tight_loop_contents();
+                    frank_reboot(false);
                 }
                 default: break;
             }
@@ -279,8 +279,7 @@ void dlg_overclock(const dlg_ctx_t *c) {
                 oc_request_set(&r);
                 stdio_flush();
                 sleep_ms(50);
-                watchdog_reboot(0, 0, 0);
-                while (true) tight_loop_contents();
+                frank_reboot(false);
             }
             if (pt->x >= s_cancel_x && pt->x < s_cancel_x + s_cancel_w)
                 stop = true;

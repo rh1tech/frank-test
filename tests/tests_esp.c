@@ -66,29 +66,43 @@
  * the board's manual_note is what says to check the switch.
  *
  *
- * WHY THERE IS NO RESET
+ * WHY THERE IS USUALLY NO RESET
  *
- * CH_PU and GPIO0 go to buttons on every board in the fleet, not to
- * GPIOs — see the note in board_desc.h. So the module cannot be
+ * CH_PU and GPIO0 go to buttons on almost every board in the fleet, not
+ * to GPIOs — see the note in board_desc.h. So the module cannot be
  * power-cycled or held in bootloader from firmware, and the test has to
  * work with whatever state it is already in. That is why it opens with a
  * bare AT rather than a reset: if the module is up, AT answers
  * immediately, and if it is wedged there is nothing this can do about
  * it.
  *
- * The first FRANK Next was the exception, with an ESP32 on SPI and real
+ * The first FRANK Next was an exception, with an ESP32 on SPI and real
  * reset lines. Its replacement is not: the 8266 there takes reset from a
  * button and from the CH343P's DTR/RTS pair, which is the arrangement
  * that lets a host flash it over USB and reaches nothing of ours.
  *
+ * frank_zx is the other exception: the ESP-01's RST is on GP38, and its
+ * GPIO0 on GP39. The test still opens with a bare AT, because a module
+ * that answers needs nothing done to it. A module that does not answer
+ * is reset once, with GPIO0 released to its pull-up so it boots its own
+ * firmware rather than the bootloader, and asked again.
  *
- * THE THREE PIN PAIRS
+ * That second chance is worth more on this board than it looks. GP38
+ * and GP39 are xt8086's I2C pair, and detection's I2C sweep reaches them
+ * on a frank_zx whose codec did not answer on GP2/GP3 - which clocks RST
+ * and GPIO0 like a bus and can leave the module in its bootloader. One
+ * fault would otherwise show up as two.
+ *
+ *
+ * THE FOUR PIN PAIRS
  *
  * GP20/21 on FRANK and miniFRANK, GP38/39 on FRANK PGA and MegaFRANK,
- * GP46/45 on frank_next. The first two are UART1 and the third is UART0,
- * and no two of them take the same function number — see the note on
- * esp_uart_open() for why, and why the rule that used to be written here
- * was the wrong generalisation of two examples.
+ * GP46/45 on frank_next, GP36/37 on frank_zx. All but frank_next's are
+ * UART1, and the function numbers differ even among those: GP20/21 and
+ * GP36/37 take FUNCSEL 2, GP38/39 take 11, and frank_next's pair takes
+ * one of each — see the note on esp_uart_open() for why, and why the
+ * rule that used to be written here was the wrong generalisation of two
+ * examples.
  *
  *
  * THE SHARED PINS
@@ -156,10 +170,19 @@ static bool pins_from(const frank_pins_t *p, esp_pins_t *out) {
     out->rx   = p->esp_uart_rx;
     out->uart = uart_for_pin(out->tx);
 
-    /* Only true on frank_next, where there is one UART for both jobs. */
+    /* Only true on frank_next, where there is one UART for both jobs.
+     *
+     * And never true in an image whose board header names no console
+     * UART at all, which xt8086's no longer does - its header went with
+     * the revision that took GP44 for the right channel. */
+#if defined(uart_default) && defined(PICO_DEFAULT_UART_TX_PIN) && \
+    defined(PICO_DEFAULT_UART_RX_PIN)
     out->is_console = (out->uart == uart_default) &&
                       (out->tx == PICO_DEFAULT_UART_TX_PIN) &&
                       (out->rx == PICO_DEFAULT_UART_RX_PIN);
+#else
+    out->is_console = false;
+#endif
     return true;
 }
 
@@ -301,6 +324,58 @@ static bool esp_tag(const char *buf, const char *tag, char *out, unsigned len) {
     return i > 0;
 }
 
+/* Reset the module and give it time to come back up in its own firmware.
+ *
+ * Both lines are driven only ever low and otherwise released, never
+ * driven high: each has a 4K7 pull-up and a button to ground beside it,
+ * and a pin driven high into a held button is a short. GPIO0 is released
+ * before RST so the pull-up has already won when the part samples it.
+ *
+ * The ROM prints its banner at 74880 baud, which arrives here as noise;
+ * what is worth waiting for is the application's own announcement -
+ * "ready" from Espressif's AT firmware, "+READY" from frank-netcard -
+ * after which it takes commands. Without one, the cap is the answer and
+ * the AT that follows says whether it was enough. */
+#define ESP_RESET_LOW_MS  20u
+#define ESP_BOOT_MS     2000u
+
+static bool esp_reset(const frank_pins_t *bp, uart_inst_t *u) {
+    if (bp->esp_reset == PIN_NC) return false;
+    const uint rst = (uint)bp->esp_reset;
+
+    if (bp->esp_gpio0 != PIN_NC) {
+        gpio_init((uint)bp->esp_gpio0);
+        gpio_set_dir((uint)bp->esp_gpio0, GPIO_IN);
+        gpio_disable_pulls((uint)bp->esp_gpio0);
+    }
+
+    gpio_init(rst);
+    gpio_put(rst, 0);
+    gpio_set_dir(rst, GPIO_OUT);
+    sleep_ms(ESP_RESET_LOW_MS);
+    gpio_set_dir(rst, GPIO_IN);         /* released; the pull-up lets it run */
+
+    char buf[256];
+    unsigned n = 0;
+    buf[0] = '\0';
+    const absolute_time_t deadline = make_timeout_time_ms(ESP_BOOT_MS);
+    while (absolute_time_diff_us(get_absolute_time(), deadline) > 0) {
+        if (!uart_is_readable(u)) { tight_loop_contents(); continue; }
+        const char c = (char)uart_getc(u);
+        /* Keep the tail, not the head: the ROM's noise comes first and
+         * can fill a buffer long before the line worth reading arrives. */
+        if (n + 1 >= sizeof buf) {
+            memmove(buf, buf + sizeof buf / 2, n - sizeof buf / 2);
+            n -= sizeof buf / 2;
+        }
+        buf[n++] = c;
+        buf[n] = '\0';
+        if (strstr(buf, "ready") || strstr(buf, "READY")) break;
+    }
+    esp_drain(u);
+    return true;
+}
+
 static ui_test_state_t t_esp01(const detect_result_t *d, char *detail,
                                unsigned len, test_progress_fn progress) {
     esp_pins_t p;
@@ -323,15 +398,27 @@ static ui_test_state_t t_esp01(const detect_result_t *d, char *detail,
 
     if (progress) progress(200, "AT");
     esp_send(p.uart, "AT");
-    const bool answered = esp_collect(p.uart, buf, sizeof buf, ESP_REPLY_MS);
+    bool answered = esp_collect(p.uart, buf, sizeof buf, ESP_REPLY_MS);
+
+    /* Silent, and on a board that can do something about it: reset it
+     * and ask once more. See the note at the top for why once. */
+    bool was_reset = false;
+    if ((!answered || !strstr(buf, "OK")) &&
+        d->board->pins.esp_reset != PIN_NC) {
+        if (progress) progress(300, "reset");
+        was_reset = esp_reset(&d->board->pins, p.uart);
+        esp_send(p.uart, "AT");
+        answered = esp_collect(p.uart, buf, sizeof buf, ESP_REPLY_MS);
+    }
 
     if (!answered || !strstr(buf, "OK")) {
         esp_uart_close(&p);
         /* Silence and a dead module look identical from here, and most
          * of these boards ship with an empty socket. */
-        if (answered) snprintf(detail, len, "replied, but no OK to AT");
-        else          snprintf(detail, len, "no answer on GP%d/%d - fitted?",
-                               p.tx, p.rx);
+        if (answered) snprintf(detail, len, "replied, but no OK to AT%s",
+                               was_reset ? ", even after reset" : "");
+        else          snprintf(detail, len, "no answer on GP%d/%d%s - fitted?",
+                               p.tx, p.rx, was_reset ? ", reset too" : "");
         return TEST_NORUN;
     }
 
@@ -388,9 +475,14 @@ static ui_test_state_t t_esp01(const detect_result_t *d, char *detail,
     esp_uart_close(&p);
     if (progress) progress(1000, NULL);
 
-    if (ver[0] && heap[0])  snprintf(detail, len, "%s, heap %s", ver, heap);
-    else if (ver[0])        snprintf(detail, len, "%s", ver);
-    else                    snprintf(detail, len, "answers AT, version unknown");
+    /* Said when it happened, because a module that had to be reset to
+     * answer is not quite the same finding as one that was already up -
+     * and on frank_zx it is the hint that something before this test
+     * left the module somewhere it should not have been. */
+    const char *after = was_reset ? " (after reset)" : "";
+    if (ver[0] && heap[0])  snprintf(detail, len, "%s, heap %s%s", ver, heap, after);
+    else if (ver[0])        snprintf(detail, len, "%s%s", ver, after);
+    else                    snprintf(detail, len, "answers AT, version unknown%s", after);
 
     return TEST_PASS;
 }

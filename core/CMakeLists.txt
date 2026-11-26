@@ -23,6 +23,7 @@ add_library(frank_core STATIC
     i2c_bb.c
     video_select.c
     video_request.c
+    reboot.c
 
     ${CMAKE_CURRENT_LIST_DIR}/../common/mem_test.c
     ${CMAKE_CURRENT_LIST_DIR}/../common/link_proto.c

@@ -28,6 +28,22 @@ endif()
 set(FRANK_VERSION "${_frank_major}.${_frank_minor}")
 message(STATUS "FRANK test firmware version ${FRANK_VERSION}")
 
+# FRANK Z0: the USB HID host on J7's PIO-USB port, GP21/GP22, because the
+# native port (J8) is device-only and is the board's power input. Every
+# other board keeps the host on the native port. pio0 is free on this
+# board - no link, no PIO video - and DMA 9 is spoken for by nobody; see
+# usbhid_init(). PICO_PIO_USB_PATH has to be set before pico_sdk_init():
+# TinyUSB's family script reads it there and creates tinyusb_pico_pio_usb.
+if(PICO_BOARD STREQUAL "frank_z0")
+    set(USB_HID_PIO_USB ON)
+    set(USB_HID_PIO_DP_PIN 21)
+    set(USB_HID_PIO_NUM 0)
+    set(USB_HID_PIO_DMA_CH 9)
+    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+else()
+    set(USB_HID_PIO_USB OFF)
+endif()
+
 include(${FW_ROOT}/pico_sdk_import.cmake)
 project(frank-test C CXX ASM)
 set(CMAKE_C_STANDARD 11)
@@ -48,6 +64,7 @@ add_executable(frank-test
     dlg_rtc.c
     dlg_help.c
     dlg_keys.c
+    dlg_matrix.c
     dlg_led.c
     dlg_ps2.c
     dlg_tape.c
@@ -196,6 +213,11 @@ target_link_libraries(frank-test
 # UART always. USB CDC only when the HID host is off — the controller is
 # one or the other, never both. A board with no debug probe attached has
 # no other console, so bring-up builds turn HID off and get the log back.
+#
+# With the host on PIO-USB the native port is free and carries a CDC
+# console after all, but not pico_stdio_usb's: that compiles to nothing
+# once TinyUSB's host library is linked. drivers/usbhid/usb_console.c is
+# the stdio driver there, and it takes ~BOOT~ for picotool.
 pico_enable_stdio_uart(frank-test 1)
 if(UI_INPUT_USB_HID)
     pico_enable_stdio_usb(frank-test 0)

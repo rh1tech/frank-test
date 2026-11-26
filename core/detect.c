@@ -197,13 +197,15 @@ static void tier1_probes(detect_result_t *r,
      * pair that had nothing on it — by which point the board owning that
      * pair is already ruled out by its own missing RTC.
      *
-     * Three pairs exist in the table and none of them is idle on the
+     * Four pairs exist in the table and none of them is idle on the
      * boards that do not use it. GP28/29 is megafrank's and frank_pga's,
      * and on frank_next it is the link's clock and valid for bus A.
      * GP2/GP3 is frank_next's, and on xt8086 it is the 8086's AD2 and
      * AD3. GP38/39 is xt8086's, and on frank_next it is bus B's clock
-     * and valid. Each board answers on its own pair first, so in
-     * practice no board reaches another's — and where one would, the
+     * and valid. GP10/GP11 is frank_z0's, and it is tried last, because
+     * its descriptor is last: elsewhere it is I2S clocks into a DAC or
+     * the 8086's AD10 and AD11. Each board answers on its own pair
+     * first, so in practice no board reaches another's — and where one would, the
      * pins it drives are the same ones tier 2's signature probe already
      * drives, on the same reasoning: an 8086 with no clock holds its bus
      * high-impedance, and a link line briefly clocked by an I2C probe

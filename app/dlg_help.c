@@ -59,6 +59,7 @@ static const char *const lines[] = {
     "         Enter runs the selected row",
     "         G gamepads      K PS/2 ports",
     "         L LEDs          N tape in",
+    "         Y keyboard      Z ZX keyboard",
     "",
     "Audio    P PWM           2 TDA (I2S)",
     "         U TurboSound    M PCM5122",

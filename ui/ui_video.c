@@ -8,6 +8,7 @@
 
 #include "ui_video.h"
 #include "video_request.h"
+#include "reboot.h"
 #include "ui_palette.h"
 #include "settings.h"
 
@@ -168,6 +169,5 @@ bool ui_video_switch(frank_video_mode_t mode) {
     printf("[video] restarting into %s\n", frank_video_mode_name(mode));
     stdio_flush();
     sleep_ms(50);
-    watchdog_reboot(0, 0, 0);
-    while (true) tight_loop_contents();
+    frank_reboot(false);
 }

@@ -59,6 +59,12 @@ typedef enum {
     FRANK_BOARD_NEXT,             /* RP2350B + RP2350A + ESP8266        */
     FRANK_BOARD_Z0PA,             /* Waveshare RP2350-PiZero            */
     FRANK_BOARD_XT8086,           /* RP2350B chipset for a real 8086    */
+    /* Last rather than beside FRANK Next, which it most resembles: the
+     * id is what settings.c stores, so a board inserted mid-list would
+     * renumber every one after it on units that saved a choice. */
+    FRANK_BOARD_ZX,               /* RP2350B + 40-key matrix + ESP-01   */
+    /* Last for the same reason. */
+    FRANK_BOARD_Z0,               /* RP2350B, TLV320, PIO-USB, Pi header*/
 
     FRANK_BOARD_COUNT
 } frank_board_id_t;
@@ -124,7 +130,7 @@ typedef uint64_t frank_caps_t;
 #define CAP_GAMEPAD_DB9          (1ull << 19)
 
 /* Misc peripherals */
-#define CAP_TAPE_IN              (1ull << 20)  /* CD4069 comparator on GP22    */
+#define CAP_TAPE_IN              (1ull << 20)  /* a squarer into one GPIO      */
 #define CAP_TAPE_DIP_GATED       (1ull << 21)  /* ...only when the DIP is on   */
 #define CAP_RTC_DS3231           (1ull << 22)
 #define CAP_ONEWIRE_DS2401       (1ull << 23)
@@ -157,15 +163,20 @@ typedef uint64_t frank_caps_t;
  * which is true whether or not anything is plugged into them. */
 #define CAP_AUDIO_PCM5122        (1ull << 31)
 
-/* A single PWM pin into a speaker, a jack and a buzzer — no DAC, no mux
- * and no second channel.
+/* PWM pins straight into the analogue side - no DAC and no mux.
  *
  * Deliberately not CAP_AUDIO_MUX, which is what the PWM path used to be
- * gated on because until now PWM only ever existed as one of the four
+ * gated on because until then PWM only ever existed as one of the four
  * inputs of megafrank's 74HC4052. On xt8086 there is no mux to set and
- * nothing to select: the pin is the output. Gating on the mux would have
- * hidden the only sound the board can make behind hardware it does not
- * have, and printed switch positions for switches that are not there. */
+ * nothing to select: the pins are the output. Gating on the mux would
+ * have hidden the only sound the board can make behind hardware it does
+ * not have, and printed switch positions for switches that are not there.
+ *
+ * This was one pin into one buzzer when it was written. The current
+ * xt8086 has a pin per channel - GP46 left, GP44 right - each through an
+ * RC filter and an LM358 follower, so it is stereo now and makes three
+ * passes like everything else. A board with only `pwm_l` wired is still
+ * mono, and tests_audio.c still says so. */
 #define CAP_AUDIO_PWM            (1ull << 32)
 
 /* A host CPU on the other side of the GPIOs.
@@ -194,6 +205,18 @@ typedef uint64_t frank_caps_t;
  * See `link_run` in board_desc.h for the pin, and tests_link.c for what
  * the two reset paths each prove. */
 #define CAP_LINK_RUN             (1ull << 34)
+
+/* A key matrix wired straight to GPIOs - no controller, no protocol.
+ *
+ * frank_zx is the first: forty MX switches in four rows of ten, the
+ * Spectrum's own arrangement, with a diode per key so that any number of
+ * keys can be held at once without ghosting. The pins are `kbd_col_*`
+ * and `kbd_row_*` in board_desc.h, and the scan is in app/dlg_matrix.c.
+ *
+ * Separate from CAP_PS2 because nothing about it is PS/2: there is no
+ * clock to watch and no byte to count. Whether a key works is a question
+ * a person answers by pressing it, which is what the dialog is for. */
+#define CAP_KBD_MATRIX           (1ull << 35)
 
 /* Any video output at all — convenience mask, not a bit of its own. */
 #define CAP_VIDEO_ANY  (CAP_VIDEO_HDMI | CAP_VIDEO_VGA | CAP_VIDEO_COMPOSITE)

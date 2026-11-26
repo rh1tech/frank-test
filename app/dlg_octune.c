@@ -75,6 +75,7 @@
 #include "mem_test.h"
 #include "oc_campaign.h"
 #include "oc_request.h"
+#include "reboot.h"
 #include "ui_desktop.h"
 #include "ui_gfx.h"
 #include "ui_input.h"
@@ -357,8 +358,7 @@ static void launch(const oc_campaign_t *camp) {
     oc_request_set(&r);
     stdio_flush();
     sleep_ms(50);
-    watchdog_reboot(0, 0, 0);
-    while (true) tight_loop_contents();
+    frank_reboot(false);
 }
 
 /* Back to stock so the operator can see the table, then on to `next`.
@@ -371,8 +371,7 @@ static void show_then(oc_campaign_t *camp, unsigned next) {
     oc_campaign_store(camp);
     stdio_flush();
     sleep_ms(50);
-    watchdog_reboot(0, 0, 0);
-    while (true) tight_loop_contents();
+    frank_reboot(false);
 }
 
 void dlg_octune(const dlg_ctx_t *c) {

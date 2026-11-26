@@ -30,6 +30,7 @@
 #include "oc_request.h"
 #include "rtc_ds3231.h"
 #include "psram_init.h"
+#include "reboot.h"
 #include "frank_audio.h"
 #include "mem_test.h"
 #include "pcm5122.h"
@@ -308,6 +309,16 @@ static void gate_menus(void) {
                      (g_detect.board->pins.ps2_kb_clk != PIN_NC ||
                       g_detect.board->pins.ps2_ms_clk != PIN_NC);
     ui_desktop_set_cmd_enabled(CMD_PS2, ps2);
+
+    /* The board's own matrix, where it has one. Enabled with nothing
+     * pressed for the same reason as PS/2: the keys exist whether or not
+     * anyone has touched them yet. */
+    const bool matrix = g_detect.board &&
+                        g_detect.board->id != FRANK_BOARD_UNKNOWN &&
+                        (g_detect.board->caps & CAP_KBD_MATRIX) &&
+                        g_detect.board->pins.kbd_col_base != PIN_NC &&
+                        g_detect.board->pins.kbd_row_base != PIN_NC;
+    ui_desktop_set_cmd_enabled(CMD_MATRIX, matrix);
 
     const bool leds = g_detect.board &&
                       g_detect.board->id != FRANK_BOARD_UNKNOWN &&
@@ -755,13 +766,12 @@ static void do_command(int cmd) {
         }
 
         case CMD_RESTART:
-            stdio_flush(); sleep_ms(50); watchdog_reboot(0, 0, 0);
+            frank_reboot(false);
             break;
 
         case CMD_BOOTSEL:
-            printf("[sys] entering BOOTSEL\n"); stdio_flush();
-            sleep_ms(50);
-            reset_usb_boot(0, 0);
+            printf("[sys] entering BOOTSEL\n");
+            frank_reboot(true);
             break;
 
         case CMD_ABOUT:  show_about();   break;
@@ -818,6 +828,14 @@ static void do_command(int cmd) {
             const dlg_ctx_t ctx = { .detect = &g_detect,
                                     .paint_background = paint_desktop };
             dlg_keys(&ctx);
+            redraw();
+            break;
+        }
+
+        case CMD_MATRIX: {
+            const dlg_ctx_t ctx = { .detect = &g_detect,
+                                    .paint_background = paint_desktop };
+            dlg_matrix(&ctx);
             redraw();
             break;
         }
@@ -1322,7 +1340,12 @@ int main(void) {
         /* And take the console away where it is not one. The PS/2 mouse
          * shares GP0/GP1 with UART0, so its power-up chatter arrives at
          * getchar() as characters; one of them landing on 'v' or 'c'
-         * chooses a video mode nobody asked for. */
+         * chooses a video mode nobody asked for.
+         *
+         * Only where there is a console UART to share. xt8086's header
+         * no longer names one, and there is no PS/2 to collide with it
+         * either. */
+#if defined(PICO_DEFAULT_UART_RX_PIN) && defined(PICO_DEFAULT_UART_TX_PIN)
         if (ip && (ip->ps2_ms_dat == PICO_DEFAULT_UART_RX_PIN ||
                    ip->ps2_ms_clk == PICO_DEFAULT_UART_RX_PIN ||
                    ip->ps2_ms_dat == PICO_DEFAULT_UART_TX_PIN ||
@@ -1330,6 +1353,7 @@ int main(void) {
             printf("[video] UART0 is the PS/2 mouse here; not a key source\n");
             video_select_no_console();
         }
+#endif
     }
 
     stage("video select");
