@@ -144,15 +144,15 @@ build_one() {
 # One image covers all three — the slave halves of those boards are
 # pin-identical, which is why the program can name its pins in a header
 # rather than detect them.
-build_one "rp2350a" app   app/build-rel-a   frank_a \
+build_one "rp2350a" app   app/build-rel-a   frank_ga \
           frank-test           "frank-test_${VERSION_US}_rp2350a.uf2"
-build_one "rp2350b" app   app/build-rel-b   frank_b \
+build_one "rp2350b" app   app/build-rel-b   frank_gb \
           frank-test           "frank-test_${VERSION_US}_rp2350b.uf2"
-build_one "xt8086"  app   app/build-rel-xt  frank_xt8086 \
+build_one "xt8086"  app   app/build-rel-xt  frank_xt \
           frank-test           "frank-test_${VERSION_US}_xt8086.uf2"
-build_one "next"    app   app/build-rel-next frank_next \
+build_one "next"    app   app/build-rel-next frank_nx \
           frank-test           "frank-test_${VERSION_US}_next.uf2"
-build_one "z0"      app   app/build-rel-z0  frank_z0 \
+build_one "z0"      app   app/build-rel-z0  frank_fz \
           frank-test           "frank-test_${VERSION_US}_z0.uf2"
 build_one "slave"   slave slave/build-release frank_core2u_slave \
           frank-core2u-slave   "frank-test_${VERSION_US}_slave.uf2"

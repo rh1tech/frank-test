@@ -6,9 +6,34 @@
 #
 cmake_minimum_required(VERSION 3.13)
 set(FW_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
-set(PICO_BOARD_HEADER_DIRS ${FW_ROOT}/boards CACHE PATH "" FORCE)
+# The board headers are frank-sdk's build targets (boards/gen, generated from
+# its boards/*.yaml). The image still finds its board at run time; the
+# header only names the package, the flash and the console UART.
+set(FRANK_SDK_DIR ${FW_ROOT}/frank-sdk)
+set(PICO_BOARD_HEADER_DIRS ${FRANK_SDK_DIR}/boards/gen CACHE PATH "" FORCE)
 if(NOT DEFINED PICO_BOARD)
-    set(PICO_BOARD "frank_core2_master" CACHE STRING "" FORCE)
+    set(PICO_BOARD "frank_c2" CACHE STRING "" FORCE)
+endif()
+# frank-test's own names before the headers moved, still taken
+set(_frank_legacy_boards
+    frank_a=frank_ga frank_b=frank_gb frank_next=frank_nx frank_xt8086=frank_xt
+    frank_z0=frank_fz frank_core2_master=frank_c2 frank_core2_slave=frank_sl
+    frank_core2u_master=frank_c2 frank_core2u_slave=frank_sl)
+foreach(_m ${_frank_legacy_boards})
+    string(REPLACE "=" ";" _m ${_m})
+    list(GET _m 0 _old)
+    list(GET _m 1 _new)
+    if(PICO_BOARD STREQUAL _old)
+        message(STATUS "PICO_BOARD ${_old} is frank-sdk's ${_new} now")
+        set(PICO_BOARD ${_new} CACHE STRING "" FORCE)
+    endif()
+endforeach()
+# frank_a.h named the Pico 2 module's LED, GP25, and video_test_pins() keeps
+# off it: on a board detection cannot place (the fallback descriptor claims
+# no LED) the short scan would otherwise read the LED as a short. frank-sdk's
+# GA names no pins at all.
+if(PICO_BOARD STREQUAL "frank_ga")
+    add_compile_definitions(PICO_DEFAULT_LED_PIN=25)
 endif()
 
 # Version, from version.txt at the repo root: "MAJOR MINOR", rendered as
@@ -34,7 +59,7 @@ message(STATUS "FRANK test firmware version ${FRANK_VERSION}")
 # board - no link, no PIO video - and DMA 9 is spoken for by nobody; see
 # usbhid_init(). PICO_PIO_USB_PATH has to be set before pico_sdk_init():
 # TinyUSB's family script reads it there and creates tinyusb_pico_pio_usb.
-if(PICO_BOARD STREQUAL "frank_z0")
+if(PICO_BOARD STREQUAL "frank_fz")
     set(USB_HID_PIO_USB ON)
     set(USB_HID_PIO_DP_PIN 21)
     set(USB_HID_PIO_NUM 0)

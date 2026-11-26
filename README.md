@@ -747,7 +747,7 @@ GNU toolchain. `sdk_env.sh` finds the SDK, and rejects a stale `PICO_SDK_PATH`
 instead of trusting it.
 
 ```sh
-make build                    # default board (frank_core2_master)
+make build                    # default board (frank_c2)
 make build BOARD=frank_core2u_master
 make flash                    # hold BOOTSEL first
 ```
@@ -755,7 +755,7 @@ make flash                    # hold BOOTSEL first
 Or without make:
 
 ```sh
-cmake -S app -B app/build -DPICO_BOARD=frank_core2_master
+cmake -S app -B app/build -DPICO_BOARD=frank_c2
 cmake --build app/build -j8
 ```
 
@@ -821,7 +821,8 @@ tests/        one file per subsystem under test
 common/       the inter-processor link stack, shared with the core2 firmware
 drivers/      vendored hardware drivers (see Attribution)
               hdmi_pio/ the PIO HDMI and VGA backends, pcm5122/ the hat's DAC
-boards/       Pico SDK board headers for each FRANK variant
+boards/       Pico SDK board headers for master/, slave/, probe/ and selftest/;
+              the app takes frank-sdk's (frank-sdk/boards/gen)
 slave/        the link peer firmware
 screenshots/  captured over HDMI from real hardware
 ```

@@ -1215,7 +1215,7 @@ int main(void) {
      * came to tie with core2 and get the wrong video backend. This dumps
      * the real thing so the descriptor can be written from it.
      *
-     *   cmake -B bld -DPICO_BOARD=frank_b -DFRANK_DUMP_PINSIG=1 */
+     *   cmake -B bld -DPICO_BOARD=frank_gb -DFRANK_DUMP_PINSIG=1 */
 #if FRANK_DUMP_PINSIG
     {
         extern pinsig_t pinsig_classify(unsigned pin);
@@ -1255,7 +1255,7 @@ int main(void) {
      * on whichever board has a debug probe on it, by borrowing its
      * descriptor. Off in every shipped image.
      *
-     *   cmake -B bld -DPICO_BOARD=frank_b -DFRANK_FORCE_BOARD=<id> */
+     *   cmake -B bld -DPICO_BOARD=frank_gb -DFRANK_FORCE_BOARD=<id> */
 #if defined(FRANK_FORCE_BOARD)
     {
         /* The value is a descriptor's `slug`, not the enum's number.
@@ -1380,7 +1380,7 @@ int main(void) {
      * than the HSTX driver underneath. This skips the lot and asks for
      * HDMI directly, which splits that question in one flash.
      *
-     *   cmake -B bld -DPICO_BOARD=frank_b -DFRANK_FORCE_VIDEO=1   (1=HDMI 2=VGA 3=composite) */
+     *   cmake -B bld -DPICO_BOARD=frank_gb -DFRANK_FORCE_VIDEO=1   (1=HDMI 2=VGA 3=composite) */
 #if FRANK_FORCE_VIDEO
     printf("[video] FRANK_FORCE_VIDEO=%d: selection skipped\n",
            FRANK_FORCE_VIDEO);
@@ -1398,7 +1398,7 @@ int main(void) {
          * or the right one not working - and this separates them in one
          * flash.
          *
-         *   cmake -B bld -DPICO_BOARD=frank_b -DFRANK_VIDEO_BASE=32 */
+         *   cmake -B bld -DPICO_BOARD=frank_gb -DFRANK_VIDEO_BASE=32 */
         printf("[video] FRANK_VIDEO_BASE=%d: detection overridden\n",
                FRANK_VIDEO_BASE);
         ui_video_set_pin_base(FRANK_VIDEO_BASE);

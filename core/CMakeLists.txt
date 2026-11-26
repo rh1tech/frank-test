@@ -12,7 +12,9 @@
 # stack or the link: those differ per target, and the core has to be
 # linkable into all three MCU-class binaries unchanged.
 
-set(FRANK_SDK_DIR ${CMAKE_CURRENT_LIST_DIR}/../frank-sdk)
+if(NOT DEFINED FRANK_SDK_DIR)
+    set(FRANK_SDK_DIR ${CMAKE_CURRENT_LIST_DIR}/../frank-sdk)
+endif()
 add_library(frank_core STATIC
     ${FRANK_SDK_DIR}/boards/gen/frank_fleet.c
     ${FRANK_SDK_DIR}/fleet/fleet.c

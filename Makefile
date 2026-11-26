@@ -18,7 +18,7 @@ hooks: ## Point git at the repo's hooks (.githooks)
 	@echo "core.hooksPath = .githooks"
 
 build: ## Build the test firmware for the default board
-	@cmake -S app -B app/build -DPICO_BOARD=$(or $(BOARD),frank_core2_master)
+	@cmake -S app -B app/build -DPICO_BOARD=$(or $(BOARD),frank_c2)
 	@cmake --build app/build -j8
 
 flash: ## Flash over USB (hold BOOTSEL first)
