@@ -116,21 +116,39 @@ static ui_test_state_t t_video_out(const detect_result_t *d, char *detail,
  * present but not oscillating leaves it frozen. That costs a second of
  * the run and is the only direct evidence that this part is keeping
  * time rather than merely being on the bus. */
-#define DS3231_ADDR      0x68u
-#define DS3231_REG_SECS  0x00u
-#define DS3231_REG_STAT  0x0Fu
-#define DS3231_STAT_OSF  0x80u
+/* The same two questions of the FRANK mini's RV-3032-C7 (0x51, GP28/29):
+ * its seconds at 0x01, and in the status register at 0x0D the power-on
+ * reset and voltage-low flags, which together say what OSF says on the
+ * DS3231 - the backup supply let the time go. Micro Crystal's application
+ * manual; also temperature compensated, so as good a reference below. */
+typedef struct {
+    uint8_t     addr, secs, stat, lost;
+    const char *name, *lost_name;
+} rtc_regs_t;
+
+static const rtc_regs_t RTC_DS3231 = { 0x68u, 0x00u, 0x0Fu, 0x80u, "DS3231",  "OSF" };
+static const rtc_regs_t RTC_RV3032 = { 0x51u, 0x01u, 0x0Du, 0x03u, "RV-3032", "PORF/VLF" };
+
+/* The chip that answered, or the one the board declares when none did */
+static const rtc_regs_t *rtc_regs(const detect_result_t *d, bool *answered) {
+    *answered = d->i2c_ds3231 || d->i2c_rv3032;
+    if (d->i2c_ds3231) return &RTC_DS3231;
+    if (d->i2c_rv3032) return &RTC_RV3032;
+    return (d->board && (d->board->caps & CAP_RTC_RV3032)) ? &RTC_RV3032 : &RTC_DS3231;
+}
 
 static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
                              unsigned len, test_progress_fn p) {
     const frank_pins_t *pins = d->board ? &d->board->pins : NULL;
+    bool answered;
+    const rtc_regs_t *c = rtc_regs(d, &answered);
 
-    if (!d->i2c_ds3231) {
-        snprintf(detail, len, "no ack at 0x68");
+    if (!answered) {
+        snprintf(detail, len, "no ack at 0x%02X", c->addr);
         return TEST_FAIL;
     }
     if (!pins || pins->i2c_sda == PIN_NC || pins->i2c_scl == PIN_NC) {
-        snprintf(detail, len, "DS3231 at 0x68");
+        snprintf(detail, len, "%s at 0x%02X", c->name, c->addr);
         return TEST_PASS;
     }
 
@@ -138,23 +156,20 @@ static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
     i2c_bb_init(sda, scl);
 
     uint8_t stat = 0, s0 = 0, s1 = 0;
-    const bool got_stat = i2c_bb_read_regs(sda, scl, DS3231_ADDR,
-                                           DS3231_REG_STAT, &stat, 1);
-    const bool got_s0   = i2c_bb_read_regs(sda, scl, DS3231_ADDR,
-                                           DS3231_REG_SECS, &s0, 1);
+    const bool got_stat = i2c_bb_read_regs(sda, scl, c->addr, c->stat, &stat, 1);
+    const bool got_s0   = i2c_bb_read_regs(sda, scl, c->addr, c->secs, &s0, 1);
     if (p) p(300, "watching the oscillator");
 
     /* A second and a bit: the register changes on the oscillator's edge,
      * not ours, so sampling at exactly one second can miss. */
     sleep_ms(1100);
 
-    const bool got_s1 = i2c_bb_read_regs(sda, scl, DS3231_ADDR,
-                                         DS3231_REG_SECS, &s1, 1);
+    const bool got_s1 = i2c_bb_read_regs(sda, scl, c->addr, c->secs, &s1, 1);
     i2c_bb_release(sda, scl);
     if (p) p(1000, NULL);
 
     if (!got_stat || !got_s0 || !got_s1) {
-        snprintf(detail, len, "acks at 0x68 but will not read");
+        snprintf(detail, len, "acks at 0x%02X but will not read", c->addr);
         return TEST_FAIL;
     }
 
@@ -167,12 +182,12 @@ static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
      * the part is running now — so it is a warning in the detail and not
      * a failure. Someone reading the row still needs to know the stored
      * time is meaningless. */
-    if (stat & DS3231_STAT_OSF) {
-        snprintf(detail, len, "ticking, OSF set (battery?)");
+    if (stat & c->lost) {
+        snprintf(detail, len, "ticking, %s set (battery?)", c->lost_name);
         return TEST_PASS;
     }
 
-    snprintf(detail, len, "DS3231 ticking, %02X->%02X", s0, s1);
+    snprintf(detail, len, "%s ticking, %02X->%02X", c->name, s0, s1);
     return TEST_PASS;
 }
 
@@ -498,10 +513,12 @@ static ui_test_state_t t_gpio_short(const detect_result_t *d, char *detail,
 static ui_test_state_t t_clock_xcheck(const detect_result_t *d, char *detail,
                                       unsigned len, test_progress_fn p) {
     const frank_pins_t *pins = d->board ? &d->board->pins : NULL;
+    bool answered;
+    const rtc_regs_t *c = rtc_regs(d, &answered);
 
-    if (!d->i2c_ds3231 || !pins ||
+    if (!answered || !pins ||
         pins->i2c_sda == PIN_NC || pins->i2c_scl == PIN_NC) {
-        snprintf(detail, len, "needs the DS3231 as a reference");
+        snprintf(detail, len, "needs the %s as a reference", c->name);
         return TEST_NORUN;
     }
 
@@ -509,7 +526,7 @@ static ui_test_state_t t_clock_xcheck(const detect_result_t *d, char *detail,
     i2c_bb_init(sda, scl);
 
     uint8_t s0 = 0;
-    if (!i2c_bb_read_regs(sda, scl, DS3231_ADDR, DS3231_REG_SECS, &s0, 1)) {
+    if (!i2c_bb_read_regs(sda, scl, c->addr, c->secs, &s0, 1)) {
         i2c_bb_release(sda, scl);
         snprintf(detail, len, "RTC would not read");
         return TEST_FAIL;
@@ -521,7 +538,7 @@ static ui_test_state_t t_clock_xcheck(const detect_result_t *d, char *detail,
     uint8_t s = s0;
     bool ticked = false;
     for (int i = 0; i < 400 && !ticked; i++) {
-        if (!i2c_bb_read_regs(sda, scl, DS3231_ADDR, DS3231_REG_SECS, &s, 1)) break;
+        if (!i2c_bb_read_regs(sda, scl, c->addr, c->secs, &s, 1)) break;
         if (s != s0) { t_edge = get_absolute_time(); ticked = true; break; }
         sleep_ms(5);
     }
@@ -542,7 +559,7 @@ static ui_test_state_t t_clock_xcheck(const detect_result_t *d, char *detail,
 
     while (counted < want) {
         if (p) p((int)((counted * 1000u) / want), NULL);
-        if (!i2c_bb_read_regs(sda, scl, DS3231_ADDR, DS3231_REG_SECS, &s, 1)) break;
+        if (!i2c_bb_read_regs(sda, scl, c->addr, c->secs, &s, 1)) break;
         if (s != prev) { prev = s; counted++; t_end = get_absolute_time(); }
         sleep_ms(5);
     }
@@ -579,8 +596,8 @@ const frank_test_t frank_tests_board[] = {
     { "Video output",   ICON_DISPLAY, 0, CAP_VIDEO_ANY, t_video_out    },
     { "I2C bus scan",   ICON_CHIP,    CAP_I2C, 0, t_i2c_scan     },
     { "Tape switch",    ICON_CASSETTE, CAP_TAPE_DIP_GATED, 0, t_tape_switch },
-    { "RTC",            ICON_CLOCK,   CAP_RTC_DS3231, 0, t_rtc          },
-    { "Clock accuracy", ICON_CLOCK,   CAP_RTC_DS3231, 0, t_clock_xcheck },
+    { "RTC",            ICON_CLOCK,   0, CAP_RTC_DS3231 | CAP_RTC_RV3032, t_rtc          },
+    { "Clock accuracy", ICON_CLOCK,   0, CAP_RTC_DS3231 | CAP_RTC_RV3032, t_clock_xcheck },
     { "Unit serial",    ICON_CHIP_SMALL, CAP_ONEWIRE_DS2401, 0, t_onewire },
     { "GPIO short scan", ICON_CHIP,   0, 0, t_gpio_short   },
 };

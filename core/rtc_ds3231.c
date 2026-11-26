@@ -35,14 +35,14 @@ static bool bb_write(void *ctx, uint8_t addr7, const uint8_t *buf, size_t n) {
 
 /* The pins and the chip, or false when this board has no clock to reach. */
 static bool rtc_bus(const detect_result_t *d, bb_bus_t *bus, frank_rtc_t *r) {
-    if (!d || !d->i2c_ds3231 || !d->board) return false;
+    if (!d || !(d->i2c_ds3231 || d->i2c_rv3032) || !d->board) return false;
 
     const frank_pins_t *p = &d->board->pins;
     if (p->i2c_sda == PIN_NC || p->i2c_scl == PIN_NC) return false;
 
     bus->sda = (unsigned)p->i2c_sda;
     bus->scl = (unsigned)p->i2c_scl;
-    r->chip = FRANK_RTC_DS3231;
+    r->chip = d->i2c_ds3231 ? FRANK_RTC_DS3231 : FRANK_RTC_RV3032;
     r->rd = bb_read;
     r->wr = bb_write;
     r->ctx = bus;
@@ -97,6 +97,23 @@ bool rtc_clear_osf(const detect_result_t *d) {
 
     i2c_bb_init(bus.sda, bus.scl);
     const bool ok = frank_rtc_clear_lost(&r);
+    i2c_bb_release(bus.sda, bus.scl);
+    return ok;
+}
+
+const char *rtc_chip_name(const detect_result_t *d) {
+    bb_bus_t bus;
+    frank_rtc_t r;
+    return rtc_bus(d, &bus, &r) ? frank_rtc_chip_name(r.chip) : "none";
+}
+
+bool rtc_reg(const detect_result_t *d, uint8_t reg, uint8_t *v, bool write) {
+    bb_bus_t bus;
+    frank_rtc_t r;
+    if (!v || !rtc_bus(d, &bus, &r)) return false;
+
+    i2c_bb_init(bus.sda, bus.scl);
+    const bool ok = write ? frank_rtc_reg_write(&r, reg, *v) : frank_rtc_reg_read(&r, reg, v);
     i2c_bb_release(bus.sda, bus.scl);
     return ok;
 }

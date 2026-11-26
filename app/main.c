@@ -259,6 +259,50 @@ static void clock_refresh(void) {
     ui_menubar_set_right(g_clock_text);
 }
 
+/* ~C rtc~ from the bench: the time, the lost flag and (RV-3032) the PMU
+ * byte that decides whether the battery takes over at all; `set` as the
+ * dialog does it; `reg R [V]` one raw register. */
+static void cmd_rtc(const char *a) {
+    if (!rtc_present(&g_detect)) {
+        printf("rtc: none on this board\n");
+        return;
+    }
+    unsigned y, mo, d, h, mi, s, reg, val;
+    if (!strncmp(a, "set ", 4)) {
+        if (sscanf(a + 4, "%u-%u-%u %u:%u:%u", &y, &mo, &d, &h, &mi, &s) != 6) {
+            printf("rtc set YYYY-MM-DD hh:mm:ss\n");
+            return;
+        }
+        const rtc_time_t t = { (uint16_t)y, (uint8_t)mo, (uint8_t)d, (uint8_t)h, (uint8_t)mi, (uint8_t)s };
+        printf("rtc set: %s\n", rtc_set(&g_detect, &t) ? "ok" : "FAILED");
+        g_dirty = true;
+    } else if (!strncmp(a, "reg ", 4)) {
+        const int n = sscanf(a + 4, "%x %x", &reg, &val);
+        if (n < 1) {
+            printf("rtc reg R [V] (hex)\n");
+            return;
+        }
+        uint8_t v = (uint8_t)val;
+        const bool ok = rtc_reg(&g_detect, (uint8_t)reg, &v, n == 2);
+        printf("rtc reg %02X %s %02X%s\n", reg, n == 2 ? "<-" : "=", v, ok ? "" : " (FAILED)");
+        return;
+    }
+    rtc_time_t t;
+    bool lost = false;
+    if (!rtc_read(&g_detect, &t, &lost)) {
+        printf("rtc: %s does not answer\n", rtc_chip_name(&g_detect));
+        return;
+    }
+    printf("rtc: %s %04u-%02u-%02u %02u:%02u:%02u%s\n", rtc_chip_name(&g_detect), t.year, t.mon,
+           t.day, t.hour, t.min, t.sec, lost ? "  LOST (the time cannot be trusted)" : "");
+    uint8_t pmu;
+    if (g_detect.i2c_rv3032 && rtc_reg(&g_detect, 0xC0u, &pmu, false)) {
+        static const char *const bsm[4] = { "off", "direct", "level", "off" };
+        printf("rtc: PMU %02X: backup switchover %s, trickle charge %s\n", pmu,
+               bsm[(pmu >> 4) & 3u], (pmu & 3u) ? "on" : "off");
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* Board identity                                                      */
 /* ------------------------------------------------------------------ */
@@ -1203,6 +1247,7 @@ int main(void) {
     stage("detect");
     detect_run(&g_detect);
     detect_report(&g_detect);
+    frank_console_add("rtc", cmd_rtc, "[set YYYY-MM-DD hh:mm:ss | reg R [V]]: the wall clock");
 
     /* Pretend to be another board, for bring-up on a bench rig.
      *

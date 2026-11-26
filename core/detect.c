@@ -254,6 +254,7 @@ static void tier1_probes(detect_result_t *r,
                 if (r->i2c_addr_n < count_of(r->i2c_addr))
                     r->i2c_addr[r->i2c_addr_n++] = a;
                 if (a == 0x68u) r->i2c_ds3231 = true;
+                if (a == 0x51u) r->i2c_rv3032 = true;
                 if (a == 0x18u) r->i2c_tlv320 = true;
             }
             i2c_bb_release(sda, scl);
@@ -262,7 +263,7 @@ static void tier1_probes(detect_result_t *r,
             sleep_ms(I2C_SCAN_BACKOFF_MS);
         }
 
-        if (r->i2c_ds3231 || r->i2c_tlv320) break;
+        if (r->i2c_ds3231 || r->i2c_rv3032 || r->i2c_tlv320) break;
     }
 
     /* ---- 1-Wire: GP30 on megafrank, which is now the only board
@@ -369,6 +370,10 @@ static bool tier1_consistent(const detect_result_t *r,
      * "present" and the two-way test passed by accident. Fixing the
      * false positive is what exposed this. */
     if (r->i2c_ds3231 && !(d->caps & CAP_RTC_DS3231))      return false;
+    /* The same for the FRANK mini's RV-3032 on GP28/29: only the mini
+     * declares it, so an answer at 0x51 rules out frank, whose signature
+     * otherwise differs from the mini's in GP8 alone. */
+    if (r->i2c_rv3032 && !(d->caps & CAP_RTC_RV3032))      return false;
     if (r->i2c_tlv320 && !(d->caps & CAP_AUDIO_CODEC_I2C)) return false;
 
     /* A DS2401 that answered proves the board has one. A DS2401 that did
@@ -626,8 +631,9 @@ void detect_report(const detect_result_t *r) {
     else
         printf("  psram      none responded\n");
 
-    printf("  i2c        DS3231:%s  TLV320:%s\n",
-           r->i2c_ds3231 ? "yes" : "no", r->i2c_tlv320 ? "yes" : "no");
+    printf("  i2c        DS3231:%s  RV-3032:%s  TLV320:%s\n",
+           r->i2c_ds3231 ? "yes" : "no", r->i2c_rv3032 ? "yes" : "no",
+           r->i2c_tlv320 ? "yes" : "no");
 
     if (r->i2c_addr_n) {
         printf("  i2c bus    ");

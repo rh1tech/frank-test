@@ -156,7 +156,7 @@ static void draw(const dlg_ctx_t *c, const rtc_time_t *t, bool osf, int row) {
     ui_window_content(&win, &cx, &cy, &cw, &chh);
     cx += DLG_INSET; cw -= 2 * DLG_INSET; cy += DLG_TOP;
 
-    ui_text(s, cx, cy, "The DS3231. Seconds are set to zero.", UI_GREY_5);
+    ui_text(s, cx, cy, "The RTC chip. Seconds are set to zero.", UI_GREY_5);
 
     char val[16];
     for (int i = 0; i < ROWS; i++) {

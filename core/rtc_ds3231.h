@@ -96,6 +96,13 @@ bool rtc_time_valid(const rtc_time_t *t);
  * day when the month or the year moves under it. */
 uint8_t rtc_days_in_month(uint16_t year, uint8_t mon);
 
+/* "DS3231", "RV-3032" or "none": the chip detection found. */
+const char *rtc_chip_name(const detect_result_t *d);
+
+/* One register of the chip, read or (write) written: the bench's view,
+ * e.g. the RV-3032's PMU byte at 0xC0 (backup switchover). */
+bool rtc_reg(const detect_result_t *d, uint8_t reg, uint8_t *v, bool write);
+
 /* The firmware's own build date, as a starting point for a clock that
  * has never been set. It is wrong by however long the image has been in
  * the field, and it is a great deal closer than 2000-01-01 — the
