@@ -6,12 +6,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Board identification, video selection and the persisted settings
-# record. Deliberately free of any dependency on a video driver, a USB
+# record. The board table itself is frank-sdk's: generated from
+# frank-sdk/boards/fleet/*.yaml (frank-sdk/tools/gen_boards.py), with the
+# descriptor types in frank-sdk/fleet/include. Deliberately free of any dependency on a video driver, a USB
 # stack or the link: those differ per target, and the core has to be
 # linkable into all three MCU-class binaries unchanged.
 
+set(FRANK_SDK_DIR ${CMAKE_CURRENT_LIST_DIR}/../frank-sdk)
 add_library(frank_core STATIC
-    board_table.c
+    ${FRANK_SDK_DIR}/boards/gen/frank_fleet.c
+    ${FRANK_SDK_DIR}/fleet/fleet.c
     pinsig.c
     settings.c
     detect.c
@@ -34,6 +38,7 @@ target_sources(frank_core PRIVATE
 
 target_include_directories(frank_core PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}
+    ${FRANK_SDK_DIR}/fleet/include
     ${CMAKE_CURRENT_LIST_DIR}/../common
     ${CMAKE_CURRENT_LIST_DIR}/../drivers
     # registry.h describes its results in the interface's own row type,
