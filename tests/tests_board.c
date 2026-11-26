@@ -155,9 +155,17 @@ static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
     const unsigned sda = (unsigned)pins->i2c_sda, scl = (unsigned)pins->i2c_scl;
     i2c_bb_init(sda, scl);
 
-    uint8_t stat = 0, s0 = 0, s1 = 0;
+    uint8_t stat = 0, s0 = 0, s1 = 0, pmu = 0;
     const bool got_stat = i2c_bb_read_regs(sda, scl, c->addr, c->stat, &stat, 1);
     const bool got_s0   = i2c_bb_read_regs(sda, scl, c->addr, c->secs, &s0, 1);
+    /* The RV-3032 leaves the factory with backup switchover off (PMU 0xC0,
+     * bits 5:4 = 00): the coin cell is then never connected, and the time
+     * goes with the supply however good the cell is. The FRANK mini came
+     * that way. The DS3231 always switches. */
+    const bool got_pmu = c != &RTC_RV3032 ||
+                         i2c_bb_read_regs(sda, scl, c->addr, 0xC0u, &pmu, 1);
+    const unsigned bsm = (pmu >> 4) & 3u;
+    const bool backup_off = c == &RTC_RV3032 && (bsm == 0u || bsm == 3u);
     if (p) p(300, "watching the oscillator");
 
     /* A second and a bit: the register changes on the oscillator's edge,
@@ -168,7 +176,7 @@ static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
     i2c_bb_release(sda, scl);
     if (p) p(1000, NULL);
 
-    if (!got_stat || !got_s0 || !got_s1) {
+    if (!got_stat || !got_s0 || !got_s1 || !got_pmu) {
         snprintf(detail, len, "acks at 0x%02X but will not read", c->addr);
         return TEST_FAIL;
     }
@@ -182,6 +190,11 @@ static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
      * the part is running now — so it is a warning in the detail and not
      * a failure. Someone reading the row still needs to know the stored
      * time is meaningless. */
+    if (backup_off) {
+        snprintf(detail, len, "no battery switchover (~C rtc backup~)");
+        return TEST_FAIL;
+    }
+
     if (stat & c->lost) {
         snprintf(detail, len, "ticking, %s set (battery?)", c->lost_name);
         return TEST_PASS;

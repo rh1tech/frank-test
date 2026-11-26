@@ -276,6 +276,11 @@ static void cmd_rtc(const char *a) {
         const rtc_time_t t = { (uint16_t)y, (uint8_t)mo, (uint8_t)d, (uint8_t)h, (uint8_t)mi, (uint8_t)s };
         printf("rtc set: %s\n", rtc_set(&g_detect, &t) ? "ok" : "FAILED");
         g_dirty = true;
+    } else if (!strcmp(a, "backup")) {
+        bool on = false;
+        const bool ok = rtc_backup(&g_detect, true, &on);
+        printf("rtc backup: %s, switchover now %s\n", ok ? "written to the chip's EEPROM" : "FAILED",
+               on ? "on" : "off");
     } else if (!strncmp(a, "reg ", 4)) {
         const int n = sscanf(a + 4, "%x %x", &reg, &val);
         if (n < 1) {
@@ -1247,7 +1252,7 @@ int main(void) {
     stage("detect");
     detect_run(&g_detect);
     detect_report(&g_detect);
-    frank_console_add("rtc", cmd_rtc, "[set YYYY-MM-DD hh:mm:ss | reg R [V]]: the wall clock");
+    frank_console_add("rtc", cmd_rtc, "[set YYYY-MM-DD hh:mm:ss | backup | reg R [V]]: the wall clock");
 
     /* Pretend to be another board, for bring-up on a bench rig.
      *

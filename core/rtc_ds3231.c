@@ -118,6 +118,18 @@ bool rtc_reg(const detect_result_t *d, uint8_t reg, uint8_t *v, bool write) {
     return ok;
 }
 
+bool rtc_backup(const detect_result_t *d, bool enable, bool *on) {
+    bb_bus_t bus;
+    frank_rtc_t r;
+    if (!rtc_bus(d, &bus, &r)) return false;
+
+    i2c_bb_init(bus.sda, bus.scl);
+    bool ok = !enable || frank_rtc_enable_backup(&r, true);
+    if (on) *on = frank_rtc_backup_on(&r);
+    i2c_bb_release(bus.sda, bus.scl);
+    return ok;
+}
+
 void rtc_build_time(rtc_time_t *out) {
     if (!out) return;
 

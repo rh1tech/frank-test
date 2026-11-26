@@ -96,6 +96,11 @@ bool rtc_time_valid(const rtc_time_t *t);
  * day when the month or the year moves under it. */
 uint8_t rtc_days_in_month(uint16_t year, uint8_t mon);
 
+/* Whether the battery takes over at all (*on), and with enable switch it on
+ * for good: the RV-3032 leaves the factory with backup switchover off, and
+ * enable writes it into the chip's EEPROM. A DS3231 always switches. */
+bool rtc_backup(const detect_result_t *d, bool enable, bool *on);
+
 /* "DS3231", "RV-3032" or "none": the chip detection found. */
 const char *rtc_chip_name(const detect_result_t *d);
 
