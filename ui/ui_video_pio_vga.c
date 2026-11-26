@@ -64,6 +64,7 @@
 #include "hdmi_pio/hdmi.h"
 
 #include "pico/multicore.h"
+#include "frank/platform.h"   /* frank_launch_core1: its stack in main RAM */
 #include "pico/stdlib.h"
 
 #include <string.h>
@@ -121,7 +122,7 @@ static bool pio_vga_init(void) {
     ui_textpage_target(back, PIO_W, PIO_H);
 
     multicore_reset_core1();
-    multicore_launch_core1(pio_vga_core1_run);
+    frank_launch_core1(pio_vga_core1_run);
     return true;
 }
 

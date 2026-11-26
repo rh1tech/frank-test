@@ -978,35 +978,6 @@ static void run_all(void) {
     discard_console_input();
 }
 
-/* Flash timing for the raised clock. Runs from SRAM, because it is
- * reconfiguring the interface it would otherwise be fetched through.
- *
- * The boards ask for PICO_FLASH_SPI_CLKDIV 2, which at 252 MHz clocks
- * the flash at 126 MHz with the SDK's default RX delay. Plenty of parts
- * will not do that, and a socketed module brings its own. When the reads
- * come back wrong the symptom is not a flash error - it is the firmware
- * crashing somewhere unrelated, on some boards and not others, which is
- * how this presented: MegaFRANK dark while Core 2 was fine, and murmnes
- * happy on both.
- *
- * Ported from murmnes, which runs this same clock on this same hardware.
- * 88 MHz is its ceiling too. */
-static void __no_inline_not_in_flash_func(set_flash_timings)(int cpu_mhz,
-                                                             int flash_max_mhz) {
-    const int clock_hz      = cpu_mhz * 1000000;
-    const int max_flash_freq = flash_max_mhz * 1000000;
-
-    int divisor = (clock_hz + max_flash_freq - (max_flash_freq >> 4) - 1) /
-                  max_flash_freq;
-    if (divisor == 1 && clock_hz >= 166000000) divisor = 2;
-
-    int rxdelay = divisor;
-    if (clock_hz / divisor > 100000000 && clock_hz >= 166000000) rxdelay += 1;
-
-    qmi_hw->m[0].timing = 0x60007000 |
-                          (uint32_t)rxdelay << QMI_M0_TIMING_RXDELAY_LSB |
-                          (uint32_t)divisor << QMI_M0_TIMING_CLKDIV_LSB;
-}
 
 int main(void) {
     /* Never let an attached debugger stop the clock.
@@ -1107,58 +1078,42 @@ int main(void) {
         }
     }
 
-    if (overclocked && oc.vreg_sel) {
-        /* Above 1.30 V the limit has to come off first, or the write is
-         * refused and the clock then runs at stock voltage - which is
-         * how an overclock fails in a way that looks like bad silicon
-         * rather than like a setting. */
-        vreg_disable_voltage_limit();
-        vreg_set_voltage((enum vreg_voltage)oc.vreg_sel);
-        sleep_ms(10);
-    } else {
-        /* Put it back, every other boot, explicitly.
-         *
-         * This is not belt and braces. The clock lives in the PLL and is
-         * reset by a warm reset, so a failed overclock comes back at
-         * 252 MHz on its own - which is the recovery this whole
-         * mechanism promises. The regulator does not: POWMAN sits in the
-         * always-on domain and a watchdog reset does not touch it, so a
-         * voltage raised for one overclocked boot stays raised for every
-         * boot after it.
-         *
-         * Measured on a Core 2U master over SWD: after one 1.65 V
-         * attempt, PLL_SYS was back at 252 MHz and POWMAN VREG still
-         * read VSEL 0x14. The board had been sitting at stock clock and
-         * a 50% overvolt for half an hour, with nothing on screen saying
-         * so, and only a power cycle would have cleared it.
-         *
-         * That is the opposite of what oc_request.h promises, and it is
-         * the dangerous direction to be wrong in: an overvolt that
-         * outlives the clock it was for buys no performance and spends
-         * the silicon's life. The limit goes back on with it, so the
-         * part is not left one stray write away from 3.3 V either. */
-        vreg_set_voltage(VREG_VOLTAGE_DEFAULT);
-        /* The SDK offers only the disable, so the ceiling goes back on
-         * by hand. POWMAN checks the top half of the written word for
-         * its password, so this is a read-modify-write of the low half
-         * with the password reapplied - not a hw_clear_bits(), which
-         * would send the mask rather than the password. */
-        powman_hw->vreg_ctrl =
-            POWMAN_PASSWORD_BITS |
-            ((powman_hw->vreg_ctrl &
-              ~(uint32_t)POWMAN_VREG_CTRL_DISABLE_VOLTAGE_LIMIT_BITS) & 0xFFFFu);
-        sleep_ms(10);
-    }
-
-    set_flash_timings(oc.cpu_mhz, oc.flash_mhz);
-    sleep_ms(10);
-
-    /* The fallback matters more here than usual. An unreachable clock
-     * leaves the board running at whatever it managed, and half the
-     * point of the dialog is being able to find that edge without
-     * bricking anything. */
-    if (!set_sys_clock_khz((uint)oc.cpu_mhz * 1000u, false))
-        set_sys_clock_khz(126000, false);
+    /* The clock, the voltage and the flash timing: frank-sdk's
+     * frank_clocks_apply(), which keeps the two rules this firmware found.
+     *
+     * Above 1.30 V the limit has to come off first, or the write is
+     * refused and the clock then runs at stock voltage - which is how an
+     * overclock fails in a way that looks like bad silicon rather than
+     * like a setting.
+     *
+     * And the voltage goes back, every other boot, explicitly.
+     *
+     * This is not belt and braces. The clock lives in the PLL and is
+     * reset by a warm reset, so a failed overclock comes back at 252 MHz
+     * on its own - which is the recovery this whole mechanism promises.
+     * The regulator does not: POWMAN sits in the always-on domain and a
+     * watchdog reset does not touch it, so a voltage raised for one
+     * overclocked boot stays raised for every boot after it.
+     *
+     * Measured on a Core 2U master over SWD: after one 1.65 V attempt,
+     * PLL_SYS was back at 252 MHz and POWMAN VREG still read VSEL 0x14.
+     * The board had been sitting at stock clock and a 50% overvolt for
+     * half an hour, with nothing on screen saying so, and only a power
+     * cycle would have cleared it. So the stock voltage, and the 1.30 V
+     * ceiling back on with it (frank_clocks_apply does both for any
+     * voltage under the ceiling, and frank-sdk's earliest init and its
+     * reboot path do it too).
+     *
+     * The flash timing comes from the same divisor rule as before, with
+     * the read delay kept inside its 3-bit field: at 504 MHz / 66 MHz the
+     * old code wrote 8 there, which landed in a reserved bit and left a
+     * read delay of 0. clk_peri moves from the USB PLL's 48 MHz to about
+     * 126 MHz from clk_sys; the UART, SPI and I2C users all derive their
+     * dividers from it at init. An unreachable clock falls back to
+     * 252 MHz, the stock setting the video is built for. */
+    const unsigned vreg = (overclocked && oc.vreg_sel) ? oc.vreg_sel
+                                                       : VREG_VOLTAGE_DEFAULT;
+    frank_clocks_apply(oc.cpu_mhz, vreg, oc.flash_mhz, -1);
 
     psram_set_max_freq(oc.psram_mhz);
     oc_request_note_applied(&oc);
@@ -1179,8 +1134,10 @@ int main(void) {
      * is a worse outcome than a working picture and a better one than a
      * board that hangs the moment composite is chosen. */
 
-    stdio_init_all();
-    sleep_ms(600);   /* let a USB CDC host attach, if there is one */
+    /* stdio, then up to 3 s for a USB CDC host to attach (a UART console
+     * does not wait), frank-sdk's boot report (reset reason, the last
+     * crash, clocks), its console commands and the stall watcher. */
+    frank_init("frank-test", FIRMWARE_VERSION);
 
     printf("\n\nFRANK test firmware v%s   sys_clk %u MHz\n",
            FIRMWARE_VERSION, (unsigned)(clock_get_hz(clk_sys) / 1000000u));

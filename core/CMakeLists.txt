@@ -26,10 +26,10 @@ add_library(frank_core STATIC
     oc_request.c
     oc_campaign.c
     rtc_ds3231.c
+    ${FRANK_SDK_DIR}/drivers/rtc/rtc.c
     i2c_bb.c
     video_select.c
     video_request.c
-    reboot.c
 
     ${CMAKE_CURRENT_LIST_DIR}/../common/mem_test.c
     ${CMAKE_CURRENT_LIST_DIR}/../common/link_proto.c
@@ -40,6 +40,8 @@ target_sources(frank_core PRIVATE
 
 target_include_directories(frank_core PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}
+    ${FRANK_SDK_DIR}/platform/include
+    ${FRANK_SDK_DIR}/drivers/rtc/include
     ${FRANK_SDK_DIR}/fleet/include
     ${CMAKE_CURRENT_LIST_DIR}/../common
     ${CMAKE_CURRENT_LIST_DIR}/../drivers

@@ -69,11 +69,28 @@ else()
     set(USB_HID_PIO_USB OFF)
 endif()
 
+# frank-sdk's platform: reboot (core 1 off, PSRAM out of QPI, the boot clock
+# and voltage back), the console protocol (~BOOT~, ~RST~, ~C cmd~), crash
+# capture, its linker script (a 32 KB main stack of its own). As a run-time
+# board: nothing board-specific before main(), no boot guard, no watchdog -
+# detection reads idle pins, and the overclock campaign owns the watchdog
+# and scratch[0..3]. Its USB host stays frank-test's.
+string(REGEX REPLACE "^frank_" "" _frank_board_id "${PICO_BOARD}")
+string(TOUPPER "${_frank_board_id}" _frank_board_id)
+set(FRANK_BOARD ${_frank_board_id} CACHE STRING "" FORCE)
+set(FRANK_RUNTIME_BOARD ON CACHE BOOL "" FORCE)
+set(FRANK_USB_HOST none CACHE STRING "" FORCE)
+include(${FRANK_SDK_DIR}/cmake/board.cmake)
+if(PICO_BOARD STREQUAL "frank_fz")
+    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+endif()
+
 include(${FW_ROOT}/pico_sdk_import.cmake)
 project(frank-test C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
+add_subdirectory(${FRANK_SDK_DIR} frank-sdk)
 add_subdirectory(${FW_ROOT}/drivers/pico_hdmi pico_hdmi)
 add_subdirectory(${FW_ROOT}/core core)
 add_subdirectory(${FW_ROOT}/ui   ui)
@@ -229,6 +246,26 @@ endif()
 target_link_libraries(frank-test
     frank_core frank_ui frank_ui_video pico_hdmi ${_hid}
     pico_stdlib hardware_pio hardware_dma hardware_pwm hardware_spi hardware_adc)
+
+# frank-sdk's platform (see the top). Not frank_firmware(): the console and
+# the output names stay this file's.
+target_link_libraries(frank-test frank_platform)
+if(UI_INPUT_USB_HID)
+    target_compile_definitions(frank-test PRIVATE FRANK_RUNTIME_BOARD=1 FRANK_CONSOLE_USB=0)
+else()
+    target_compile_definitions(frank-test PRIVATE FRANK_RUNTIME_BOARD=1 FRANK_CONSOLE_USB=1)
+endif()
+# The stacks: this firmware ran on about 4 KB of main stack (the SDK's in
+# SCRATCH_Y) and 2 KB on core 1 (SCRATCH_X), and its SRAM is nearly all
+# frame and test buffers - the z0 image, with PIO-USB, does not fit
+# frank-sdk's 32 KB + 16 KB. 8 KB and 4 KB, in main RAM, where an overflow
+# runs into the heap's spare room rather than into the other core's stack.
+frank_linker_script(frank-test STACK_KB 8)
+target_compile_definitions(frank-test PRIVATE FRANK_CORE1_STACK=4096)
+target_link_options(frank-test PRIVATE -Wl,--wrap=panic -Wl,--print-memory-usage)
+# every console reader (the UI's keys, video selection) gets the bytes that
+# are not the protocol; ~BOOT~ and ~C cmd~ work wherever keys are read
+frank_console_wrap_getchar(frank-test)
 
 # UART only. The USB controller is now a HID *host* so keyboards and mice
 # can be tested, and it cannot simultaneously enumerate as a CDC device.

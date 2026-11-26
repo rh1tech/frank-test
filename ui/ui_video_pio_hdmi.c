@@ -70,6 +70,7 @@
 #include "hdmi_pio/hdmi.h"
 
 #include "pico/multicore.h"
+#include "frank/platform.h"   /* frank_launch_core1: its stack in main RAM */
 #include "pico/stdlib.h"
 
 #include <string.h>
@@ -131,7 +132,7 @@ static bool pio_hdmi_init(void) {
 
     /* The palette is loaded by core 1, after init - see pio_core1_run. */
     multicore_reset_core1();
-    multicore_launch_core1(pio_core1_run);
+    frank_launch_core1(pio_core1_run);
     return true;
 }
 

@@ -88,6 +88,7 @@ else()
 endif()
 
 target_include_directories(frank_ui_video PUBLIC ${CMAKE_CURRENT_LIST_DIR})
+target_include_directories(frank_ui_video PRIVATE ${FRANK_SDK_DIR}/platform/include)
 
 # hardware_dma and hardware_pio are here for the PIO HDMI backend, whose
 # driver includes their headers.

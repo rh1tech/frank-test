@@ -56,6 +56,7 @@
 #include "ui_palette.h"
 
 #include "pico/multicore.h"
+#include "frank/platform.h"   /* frank_launch_core1: its stack in main RAM */
 #include "pico/stdlib.h"
 
 #include <stdio.h>
@@ -192,7 +193,7 @@ static bool tv_init(void) {
      * than as a hung boot. A cold power-on hides it, so it only bites
      * after a mode switch. */
     multicore_reset_core1();
-    multicore_launch_core1(tv_core1_run);
+    frank_launch_core1(tv_core1_run);
     return true;
 }
 
