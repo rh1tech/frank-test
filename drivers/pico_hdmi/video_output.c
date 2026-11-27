@@ -523,6 +523,10 @@ void video_output_set_vsync_callback(video_output_vsync_cb_t cb)
     vsync_callback = cb;
 }
 
+static uint16_t hdmi_pairs;   /* 0: the fleet's layout */
+
+void video_output_set_hdmi_pairs(uint16_t pairs) { hdmi_pairs = pairs; }
+
 void video_output_core1_run(void)
 {
     // HSTX Hardware Setup
@@ -538,6 +542,22 @@ void video_output_core1_run(void)
     hstx_ctrl_hw->csr = HSTX_CTRL_CSR_EXPAND_EN_BITS | (uint32_t)MODE_HSTX_CSR_CLKDIV << HSTX_CTRL_CSR_CLKDIV_LSB |
                         5U << HSTX_CTRL_CSR_N_SHIFTS_LSB | 2U << HSTX_CTRL_CSR_SHIFT_LSB | HSTX_CTRL_CSR_EN_BITS;
 
+    if (hdmi_pairs) {
+        /* A board wired its own way (the Olimex RP2350pc): each pair as its
+         * descriptor says - a nibble each, GP12/13 lowest, signal 0 the
+         * clock and 1-3 the data lanes, bit 2 set when P is on the even
+         * pin. The inverted output of a pair goes to its N pin. */
+        for (uint pair = 0; pair < 4; ++pair) {
+            const uint nib = (hdmi_pairs >> (4 * pair)) & 0xFu;
+            const uint sig = nib & 3u;
+            const uint32_t sel = sig == 0 ? HSTX_CTRL_BIT0_CLK_BITS
+                                          : ((sig - 1) * 10) << HSTX_CTRL_BIT0_SEL_P_LSB |
+                                            ((sig - 1) * 10 + 1) << HSTX_CTRL_BIT0_SEL_N_LSB;
+            const bool p_first = nib & 4u;
+            hstx_ctrl_hw->bit[2 * pair] = p_first ? sel : sel | HSTX_CTRL_BIT0_INV_BITS;
+            hstx_ctrl_hw->bit[2 * pair + 1] = p_first ? sel | HSTX_CTRL_BIT0_INV_BITS : sel;
+        }
+    } else {
 #ifdef HSTX_INVERT_DIFFPAIRS
     // M2 board: differential pairs are swapped on PCB (P on even GPIO, N on odd GPIO)
     hstx_ctrl_hw->bit[0] = HSTX_CTRL_BIT0_CLK_BITS;
@@ -560,6 +580,7 @@ void video_output_core1_run(void)
         hstx_ctrl_hw->bit[bit + 1] = lane_data_sel_bits;
     }
 #endif
+    }
 
     // Set GPIO 12-19 to HSTX function (function 0 on RP2350)
     for (int i = PIN_HSTX_CLK; i <= PIN_HSTX_D2 + 1; ++i)

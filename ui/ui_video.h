@@ -93,6 +93,11 @@ ui_surface_t *ui_video_surface(void);
 void ui_video_set_pin_base(int base);
 int  ui_video_pin_base(void);
 
+/* What each GP12-19 pair carries, for the HSTX backend: the detected
+ * board's hdmi_pairs, 0 for the fleet's layout. */
+void     ui_video_set_hdmi_pairs(uint16_t pairs);
+uint16_t ui_video_hdmi_pairs(void);
+
 /* Bring up the best available backend for `mode`. Returns the mode
  * actually opened, which may differ: asking for VGA on a board wired
  * only for HDMI gets HDMI and says so. VIDEO_NONE means nothing came up.

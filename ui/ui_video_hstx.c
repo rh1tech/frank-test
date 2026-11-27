@@ -117,6 +117,7 @@ static bool hstx_init(void) {
 
     video_output_set_scanline_callback(scanline_cb);
     video_output_set_vsync_callback(vsync_cb);
+    video_output_set_hdmi_pairs(ui_video_hdmi_pairs());
     video_output_init(OUT_W, OUT_H);
 
     /* The data-island scheduler. Even with no audio it has to be

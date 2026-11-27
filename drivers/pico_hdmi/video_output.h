@@ -125,6 +125,13 @@ void video_output_set_scanline_callback(video_output_scanline_cb_t cb);
 void video_output_set_vsync_callback(video_output_vsync_cb_t cb);
 
 /**
+ * What each GP12-19 pair carries, before video_output_core1_run(): the
+ * board descriptor's hdmi_pairs (frank-sdk board_desc.h). 0, the default,
+ * is the fleet's layout: CLK, D0, D1, D2 from GP12 up, N on the even pin.
+ */
+void video_output_set_hdmi_pairs(uint16_t pairs);
+
+/**
  * Register a background task to run in the Core 1 loop.
  * This is typically used for audio processing.
  */

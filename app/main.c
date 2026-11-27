@@ -1412,6 +1412,7 @@ int main(void) {
 #else
         ui_video_set_pin_base(g_detect.board ? g_detect.board->pins.video_base : 12);
 #endif
+        ui_video_set_hdmi_pairs(g_detect.board ? g_detect.board->hdmi_pairs : 0);
     }
 
     stage("video open");

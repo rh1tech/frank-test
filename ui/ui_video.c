@@ -40,6 +40,11 @@ static int pin_base = 12;
 void ui_video_set_pin_base(int base) { pin_base = base; }
 int  ui_video_pin_base(void)         { return pin_base; }
 
+/* the board's HDMI pair order for HSTX, 0 the fleet's (board_desc.h) */
+static uint16_t hdmi_pairs;
+void     ui_video_set_hdmi_pairs(uint16_t pairs) { hdmi_pairs = pairs; }
+uint16_t ui_video_hdmi_pairs(void)               { return hdmi_pairs; }
+
 /* Ordered by preference within each mode. The first one whose init()
  * succeeds wins; a backend that cannot run returns false and the next is
  * tried.
