@@ -65,6 +65,15 @@ if(PICO_BOARD STREQUAL "frank_fz")
     set(USB_HID_PIO_NUM 0)
     set(USB_HID_PIO_DMA_CH 9)
     set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+# FRANK Nano: the same arrangement on its USB-A port, D+ GP20 / D- GP21. Its
+# native USB-C is device-only too, and carries the console; nothing on the
+# board uses pio0 or DMA 9.
+elseif(PICO_BOARD STREQUAL "frank_fn")
+    set(USB_HID_PIO_USB ON)
+    set(USB_HID_PIO_DP_PIN 20)
+    set(USB_HID_PIO_NUM 0)
+    set(USB_HID_PIO_DMA_CH 9)
+    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
 else()
     set(USB_HID_PIO_USB OFF)
 endif()
@@ -81,7 +90,7 @@ set(FRANK_BOARD ${_frank_board_id} CACHE STRING "" FORCE)
 set(FRANK_RUNTIME_BOARD ON CACHE BOOL "" FORCE)
 set(FRANK_USB_HOST none CACHE STRING "" FORCE)
 include(${FRANK_SDK_DIR}/cmake/board.cmake)
-if(PICO_BOARD STREQUAL "frank_fz")
+if(USB_HID_PIO_USB)
     set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
 endif()
 
@@ -93,6 +102,13 @@ pico_sdk_init()
 add_subdirectory(${FRANK_SDK_DIR} frank-sdk)
 add_subdirectory(${FW_ROOT}/drivers/pico_hdmi pico_hdmi)
 add_subdirectory(${FW_ROOT}/core core)
+# The nano image is the Nano's alone (its PIO-USB pins are built in), and
+# detection cannot always tell a Nano from a zeroFRANK: a full-speed device
+# in the USB-A port pulls GP20 up as zeroFRANK's 1.5K does. So it declares
+# the board; detection still runs and reports what it saw.
+if(PICO_BOARD STREQUAL "frank_fn")
+    target_compile_definitions(frank_core PRIVATE FRANK_BOARD_COMPILED="nano")
+endif()
 add_subdirectory(${FW_ROOT}/ui   ui)
 
 add_executable(frank-test

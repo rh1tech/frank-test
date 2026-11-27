@@ -68,6 +68,7 @@ bool usbhid_device_info(int index, usbhid_device_t *out);
 
 void usbhid_init(void);
 void usbhid_task(void);
+void usbhid_report(void);   /* ~C usb~ */
 
 int usbhid_keyboard_connected(void);
 int usbhid_mouse_connected(void);

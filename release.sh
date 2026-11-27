@@ -154,6 +154,10 @@ build_one "next"    app   app/build-rel-next frank_nx \
           frank-test           "frank-test_${VERSION_US}_next.uf2"
 build_one "z0"      app   app/build-rel-z0  frank_fz \
           frank-test           "frank-test_${VERSION_US}_z0.uf2"
+# FRANK Nano: the rp2350a image would run it, but its keyboard port is
+# PIO-USB on GP20/21, which only an image built for it has.
+build_one "nano"    app   app/build-rel-nano frank_fn \
+          frank-test           "frank-test_${VERSION_US}_nano.uf2"
 build_one "slave"   slave slave/build-release frank_core2u_slave \
           frank-core2u-slave   "frank-test_${VERSION_US}_slave.uf2"
 

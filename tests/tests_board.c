@@ -416,6 +416,9 @@ static pinmask_t claimed_pins(const frank_board_desc_t *b) {
     claim(&m, p->tape_in);      claim(&m, p->dip);
     claim(&m, p->i2c_sda);      claim(&m, p->i2c_scl);
     claim(&m, p->onewire);      claim(&m, p->pio_usb_dp);
+    /* and D-, the pin above D+: probed under a running PIO-USB host it
+     * is detached from the PIO for good */
+    if (p->pio_usb_dp != PIN_NC) claim(&m, (int8_t)(p->pio_usb_dp + 1));
     claim(&m, p->ay_rclk);      claim(&m, p->ay_srclk);
     claim(&m, p->ay_ser);
     /* The matrix has a job, and a held key would read as a short. */

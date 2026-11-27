@@ -946,6 +946,26 @@ void usbhid_init(void) {
     key_action_tail = 0;
 }
 
+/* ~C usb~: what the host stack sees - running, a device on the root port
+ * and its speed, what enumerated */
+extern bool hcd_port_connect_status(uint8_t rhport);
+extern tusb_speed_t hcd_port_speed_get(uint8_t rhport);
+void usbhid_report(void) {
+    static const char *const speed[] = {"full", "low", "high", "?"};
+    const bool conn = tuh_inited() && hcd_port_connect_status(BOARD_TUH_RHPORT);
+    printf("usb: host %s on rhport %d, root port %s",
+           tuh_inited() ? "running" : "NOT running", BOARD_TUH_RHPORT,
+           conn ? "connected" : "empty");
+    if (conn) printf(" (%s speed)", speed[hcd_port_speed_get(BOARD_TUH_RHPORT) & 3]);
+    printf("\n");
+    for (uint8_t a = 1; a <= CFG_TUH_DEVICE_MAX; a++) {
+        if (!tuh_mounted(a)) continue;
+        uint16_t vid = 0, pid = 0;
+        tuh_vid_pid_get(a, &vid, &pid);
+        printf("usb: device %u %04X:%04X, %u HID interface(s)\n", a, vid, pid, tuh_hid_instance_count(a));
+    }
+}
+
 void usbhid_task(void) {
     tuh_task();
 }

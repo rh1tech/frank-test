@@ -308,6 +308,14 @@ static void cmd_rtc(const char *a) {
     }
 }
 
+#if UI_INPUT_USB_HID
+extern void usbhid_report(void);
+static void cmd_usb(const char *a) {
+    (void)a;
+    usbhid_report();
+}
+#endif
+
 /* ~C detect~: the boot's detection report again, for a console that
  * attaches after it was printed */
 static void cmd_detect(const char *a) {
@@ -1218,8 +1226,10 @@ int main(void) {
     /* The USB host first, because enumerating a keyboard takes long
      * enough to miss the boot window otherwise. Detection and the
      * benchmark below give it that time for free. */
+#if !CFG_TUH_RPI_PIO_USB
     stage("usb host");
     ui_input_init_usb();
+#endif
 
     /* Two markers rather than one, and they earn their place: reading
      * the settings sector re-enters XIP through the bootrom, which is
@@ -1274,9 +1284,22 @@ int main(void) {
     stage("detect");
     detect_run(&g_detect);
     detect_report(&g_detect);
+#if CFG_TUH_RPI_PIO_USB
+    /* PIO-USB (the z0 and nano images): after detection, not before it.
+     * Detection probes signature pins with plain GPIO and leaves them
+     * so, and GP20 - the Nano's D+, in zeroFRANK's signature too - came
+     * back detached from the PIO: the host ran on with an empty root
+     * port. Here a keyboard may miss the boot's video-select window;
+     * it is there for the menus. */
+    stage("usb host");
+    ui_input_init_usb();
+#endif
     frank_console_add("rtc", cmd_rtc, "[set YYYY-MM-DD hh:mm:ss | backup | reg R [V]]: the wall clock");
     frank_console_add("sdprobe", cmd_sdprobe, "CS CLK MOSI MISO: the SD bring-up on these pins");
     frank_console_add("detect", cmd_detect, "the boot's board detection report again");
+#if UI_INPUT_USB_HID
+    frank_console_add("usb", cmd_usb, "the USB host: running, the root port, what enumerated");
+#endif
 
     /* Pretend to be another board, for bring-up on a bench rig.
      *
