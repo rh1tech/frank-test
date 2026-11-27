@@ -17,7 +17,7 @@ endif()
 # frank-test's own names before the headers moved, still taken
 set(_frank_legacy_boards
     frank_a=frank_ga frank_b=frank_gb frank_next=frank_nx frank_xt8086=frank_xt
-    frank_z0=frank_fz frank_core2_master=frank_c2 frank_core2_slave=frank_sl
+    frank_core2_master=frank_c2 frank_core2_slave=frank_sl
     frank_core2u_master=frank_c2 frank_core2u_slave=frank_sl)
 foreach(_m ${_frank_legacy_boards})
     string(REPLACE "=" ";" _m ${_m})
@@ -74,6 +74,18 @@ elseif(PICO_BOARD STREQUAL "frank_fn")
     set(USB_HID_PIO_NUM 0)
     set(USB_HID_PIO_DMA_CH 9)
     set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+# The Waveshare RP2350-PiZero (frank-sdk's Z0 target; the fleet's z0pa):
+# its "PIO-USB" USB-C socket, D+ GP28 / D- GP29. pio0 is its PIO HDMI and
+# pio2 the NES pad, so the host takes pio1 and PS/2, which lives there, is
+# left off in this image - frank-dos does the same on this board. (frank_z0
+# used to be frank-test's name for the FRANK Z0, which is frank_fz.)
+elseif(PICO_BOARD STREQUAL "frank_z0")
+    set(USB_HID_PIO_USB ON)
+    set(USB_HID_PIO_DP_PIN 28)
+    set(USB_HID_PIO_NUM 1)
+    set(USB_HID_PIO_DMA_CH 9)
+    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+    set(FRANK_NO_PS2 ON)
 else()
     set(USB_HID_PIO_USB OFF)
 endif()
@@ -108,6 +120,9 @@ add_subdirectory(${FW_ROOT}/core core)
 # the board; detection still runs and reports what it saw.
 if(PICO_BOARD STREQUAL "frank_fn")
     target_compile_definitions(frank_core PRIVATE FRANK_BOARD_COMPILED="nano")
+endif()
+if(FRANK_NO_PS2)
+    add_compile_definitions(FRANK_NO_PS2=1)
 endif()
 add_subdirectory(${FW_ROOT}/ui   ui)
 

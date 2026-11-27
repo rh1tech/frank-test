@@ -316,6 +316,12 @@ static void cmd_usb(const char *a) {
 }
 #endif
 
+/* PS/2 left off by the image (the PiZero's: PIO-USB takes pio1, the PS/2
+ * driver's PIO) */
+#ifndef FRANK_NO_PS2
+#define FRANK_NO_PS2 0
+#endif
+
 /* ~C detect~: the boot's detection report again, for a console that
  * attaches after it was printed */
 static void cmd_detect(const char *a) {
@@ -380,7 +386,7 @@ static void gate_menus(void) {
     /* The dialog is worth opening whenever the board has a port, even
      * with nothing plugged in: "no bytes" against a port that exists is
      * a result, and the panel says what to check. */
-    const bool ps2 = g_detect.board &&
+    const bool ps2 = !FRANK_NO_PS2 && g_detect.board &&
                      g_detect.board->id != FRANK_BOARD_UNKNOWN &&
                      (g_detect.board->caps & CAP_PS2) &&
                      (g_detect.board->pins.ps2_kb_clk != PIN_NC ||
@@ -1382,7 +1388,7 @@ int main(void) {
      * video mode. */
     {
         const frank_pins_t *ip = g_detect.board ? &g_detect.board->pins : NULL;
-        if (ip && ip->ps2_kb_clk != PIN_NC)
+        if (!FRANK_NO_PS2 && ip && ip->ps2_kb_clk != PIN_NC)
             ui_input_init_keyboard(ip->ps2_kb_clk);
 
         /* One source for both keyboards: ui_input_getchar() reads
@@ -1502,7 +1508,7 @@ int main(void) {
     stage("input");
     {
         const frank_pins_t *ip = g_detect.board ? &g_detect.board->pins : NULL;
-        const int kbd = (ip && ip->ps2_kb_clk != PIN_NC) ? ip->ps2_kb_clk : -1;
+        const int kbd = (!FRANK_NO_PS2 && ip && ip->ps2_kb_clk != PIN_NC) ? ip->ps2_kb_clk : -1;
 
         /* The PS/2 mouse, even though it costs the console.
          *
@@ -1517,7 +1523,7 @@ int main(void) {
          *
          * Said out loud on the way past, while the console still
          * works. */
-        int mouse = (ip && ip->ps2_ms_clk != PIN_NC) ? ip->ps2_ms_clk : -1;
+        int mouse = (!FRANK_NO_PS2 && ip && ip->ps2_ms_clk != PIN_NC) ? ip->ps2_ms_clk : -1;
         if (mouse >= 0 && ip->uart_tx != PIN_NC &&
             (ip->uart_tx == mouse || ip->uart_rx == mouse ||
              ip->uart_tx == mouse + 1 || ip->uart_rx == mouse + 1)) {

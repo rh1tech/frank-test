@@ -158,6 +158,10 @@ build_one "z0"      app   app/build-rel-z0  frank_fz \
 # PIO-USB on GP20/21, which only an image built for it has.
 build_one "nano"    app   app/build-rel-nano frank_fn \
           frank-test           "frank-test_${VERSION_US}_nano.uf2"
+# Waveshare RP2350-PiZero: the rp2350b image runs it; this one has the
+# keyboard host on its PIO-USB socket (and no PS/2).
+build_one "z0pa"    app   app/build-rel-z0pa frank_z0 \
+          frank-test           "frank-test_${VERSION_US}_z0pa.uf2"
 build_one "slave"   slave slave/build-release frank_core2u_slave \
           frank-core2u-slave   "frank-test_${VERSION_US}_slave.uf2"
 
