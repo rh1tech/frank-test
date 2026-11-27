@@ -54,6 +54,7 @@
 
 #include "pcm5122.h"
 #include "tlv320.h"
+#include "es8311/es8311.h"
 
 #include "audio_i2s.pio.h"
 #include "hardware/clocks.h"
@@ -105,7 +106,7 @@ static bool pwm_is_mono(const detect_result_t *d) {
  * Everything else in the fleet is stereo from the pin outwards, except
  * PWM on a board with a single PWM pin. */
 int audio_src_passes(const detect_result_t *d, audio_src_t s) {
-    if (s == AUDIO_SRC_TLV320_SPK) return 1;
+    if (s == AUDIO_SRC_TLV320_SPK || s == AUDIO_SRC_ES8311) return 1;
     if (s == AUDIO_SRC_PWM && pwm_is_mono(d)) return 1;
     return AUDIO_CHANNELS;
 }
@@ -128,6 +129,7 @@ const char *audio_src_name(audio_src_t s) {
         case AUDIO_SRC_PCM5122: return "PCM5122";
         case AUDIO_SRC_TLV320_HP:  return "TLV320 phones";
         case AUDIO_SRC_TLV320_SPK: return "TLV320 speaker";
+        case AUDIO_SRC_ES8311:     return "ES8311 codec";
         default:            return "?";
     }
 }
@@ -148,6 +150,7 @@ frank_caps_t audio_src_cap(audio_src_t s) {
          * soldered down, so a board that has it has both. */
         case AUDIO_SRC_TLV320_HP:
         case AUDIO_SRC_TLV320_SPK: return CAP_AUDIO_CODEC_I2C;
+        case AUDIO_SRC_ES8311:     return CAP_AUDIO_ES8311;
         default:            return 0;
     }
 }
@@ -173,6 +176,8 @@ bool audio_src_available(const detect_result_t *d, audio_src_t s) {
 const char *audio_src_hint(const detect_result_t *d, audio_src_t s) {
     if (s == AUDIO_SRC_TLV320_SPK)
         return "Mono: the Class-D amp takes the left channel";
+    if (s == AUDIO_SRC_ES8311)
+        return "Mono codec: jack (both sides) and speakers";
 
     /* Not a mux position, but the same kind of fact: where xt8086's PWM
      * ends up past the jack is a DIP switch, and an operator listening to
@@ -247,19 +252,32 @@ static void i2s_reassert(uint data, uint clk_base) {
  * clocking the pins it was configured with while the caller believed it
  * had switched, which is silence with nothing to explain it. */
 static int s_up_data = -1, s_up_clk = -1;
+static bool s_up_swapped;
+static uint32_t s_up_div;
 
-static bool i2s_bring_up(int data_pin, int clk_pin) {
+/* The frame rate the state machine actually runs at: SAMPLE_RATE, give or
+ * take the fractional divider, except where a codec's master clock sets it
+ * (es8311_pass: 256 fs from an integer divider of clk_sys). */
+static uint32_t s_rate = SAMPLE_RATE;
+
+/* clk_swapped: LRCK on clk_pin and BCLK above it (board_desc.h
+ * i2s_clk_swapped). div_8_8: the PIO divider in 8.8 fixed point, 0 for
+ * SAMPLE_RATE's. */
+static bool i2s_bring_up_on(int data_pin, int clk_pin, bool clk_swapped, uint32_t div_8_8) {
     if (data_pin == PIN_NC || clk_pin == PIN_NC) return false;
 
     const uint data = (uint)data_pin, clk_base = (uint)clk_pin;
+    if (!div_8_8) div_8_8 = clock_get_hz(clk_sys) * 4u / SAMPLE_RATE;
 
-    if (s_i2s_up && s_up_data == data_pin && s_up_clk == clk_pin) {
+    if (s_i2s_up && s_up_data == data_pin && s_up_clk == clk_pin &&
+        s_up_swapped == clk_swapped && s_up_div == div_8_8) {
         i2s_reassert(data, clk_base);
         return true;
     }
 
     static bool s_claimed;
-    static uint s_off;
+    static uint s_off, s_off_swapped;
+    static bool s_have_swapped;
     if (!s_claimed) {
         s_pio = pio1;
         int sm = pio_claim_unused_sm(s_pio, false);
@@ -267,6 +285,12 @@ static bool i2s_bring_up(int data_pin, int clk_pin) {
         s_sm  = (uint)sm;
         s_off = pio_add_program(s_pio, &audio_i2s_program);
         s_claimed = true;
+    }
+    /* The swapped program only on the board that needs it, once. */
+    if (clk_swapped && !s_have_swapped) {
+        if (!pio_can_add_program(s_pio, &audio_i2s_clk_swapped_program)) return false;
+        s_off_swapped = pio_add_program(s_pio, &audio_i2s_clk_swapped_program);
+        s_have_swapped = true;
     }
 
     /* Route the pads to the PIO.
@@ -285,18 +309,27 @@ static bool i2s_bring_up(int data_pin, int clk_pin) {
     /* The program only ever gets added once — re-adding it on every
      * source switch would exhaust the 32-instruction store after a
      * handful of trips through the Audio menu. */
-    audio_i2s_program_init(s_pio, s_sm, s_off, data, clk_base);
+    if (clk_swapped)
+        audio_i2s_clk_swapped_program_init(s_pio, s_sm, s_off_swapped, data, clk_base);
+    else
+        audio_i2s_program_init(s_pio, s_sm, s_off, data, clk_base);
 
     /* 32 bits per stereo frame x 2 PIO cycles per bit, in 8.8 fixed
      * point — the same arithmetic the driver does. */
-    uint32_t div = clock_get_hz(clk_sys) * 4u / SAMPLE_RATE;
-    pio_sm_set_clkdiv_int_frac(s_pio, s_sm, div >> 8u, div & 0xFFu);
+    pio_sm_set_clkdiv_int_frac(s_pio, s_sm, div_8_8 >> 8u, div_8_8 & 0xFFu);
     pio_sm_set_enabled(s_pio, s_sm, true);
 
-    s_i2s_up  = true;
-    s_up_data = data_pin;
-    s_up_clk  = clk_pin;
+    s_i2s_up     = true;
+    s_up_data    = data_pin;
+    s_up_clk     = clk_pin;
+    s_up_swapped = clk_swapped;
+    s_up_div     = div_8_8;
+    s_rate       = (uint32_t)(((uint64_t)clock_get_hz(clk_sys) * 4u) / div_8_8);
     return true;
+}
+
+static bool i2s_bring_up(int data_pin, int clk_pin) {
+    return i2s_bring_up_on(data_pin, clk_pin, false, 0);
 }
 
 /* How often the interface gets a look-in while a note is playing.
@@ -313,8 +346,8 @@ static bool i2s_bring_up(int data_pin, int clk_pin) {
  * path can actually detect: no bit clock — or if the tick asked to stop. */
 static bool i2s_tone(uint32_t hz, bool left, bool right, uint32_t ms,
                      bool (*tick)(void)) {
-    const uint32_t frames = (SAMPLE_RATE * ms) / 1000u;
-    const uint32_t half   = SAMPLE_RATE / (2u * hz);
+    const uint32_t frames = (s_rate * ms) / 1000u;
+    const uint32_t half   = s_rate / (2u * hz);
     const int16_t  amp    = 9000;            /* ~27% of full scale */
 
     absolute_time_t deadline = make_timeout_time_ms(ms * 4u + 200u);
@@ -365,9 +398,16 @@ static bool i2s_tone(uint32_t hz, bool left, bool right, uint32_t ms,
  * explains at length how the halves were established; a DAC that reads
  * the frame the other way round is a fact about the DAC, and this is the
  * one line where saying so does not put that reasoning back in doubt. */
+static bool i2s_melody(int ch, bool swap_lr, bool (*abort_fn)(void));
+
 static bool i2s_pass_on(int data_pin, int clk_pin, int ch, bool swap_lr,
                         bool (*abort_fn)(void)) {
     if (!i2s_bring_up(data_pin, clk_pin)) return false;
+    return i2s_melody(ch, swap_lr, abort_fn);
+}
+
+/* The melody on whatever I2S is up, channel ch of channels[]. */
+static bool i2s_melody(int ch, bool swap_lr, bool (*abort_fn)(void)) {
 
     const bool want_l = swap_lr ? channels[ch].right : channels[ch].left;
     const bool want_r = swap_lr ? channels[ch].left  : channels[ch].right;
@@ -426,6 +466,32 @@ static bool tlv_pass(const frank_pins_t *pins, tlv320_out_t out, int ch,
     /* Never swapped: the flag describes the soldered TDA, and this is a
      * TLV320 taking ordinary I2S. */
     return i2s_pass_on(pins->i2s_data, pins->i2s_clk_base, ch, false, abort_fn);
+}
+
+/* The Olimex RP2350pc's ES8311 (es8311.h).
+ *
+ * The codec needs a master clock at 256 fs, locked to LRCK. GPOUT on the
+ * MCLK pin divides clk_sys by an integer, and the state machine's divider is
+ * four times the same integer (64 PIO cycles a frame against 256 MCLK
+ * cycles), so the two cannot drift apart. The price is the frame rate:
+ * 252 MHz / 22 / 256 = 44.74 kHz rather than 44.1, the melody 1.5% sharp.
+ *
+ * Mono: one DAC, so one pass, the same samples in both halves of the frame
+ * whichever the DAC listens to. */
+static bool es8311_pass(const frank_pins_t *pins, bool clk_swapped, bool (*abort_fn)(void)) {
+    if (pins->i2c_sda == PIN_NC || pins->i2c_scl == PIN_NC ||
+        pins->i2s_mclk == PIN_NC) return false;
+
+    const uint32_t sys = clock_get_hz(clk_sys);
+    const uint32_t mdiv = (sys + 256u * SAMPLE_RATE / 2u) / (256u * SAMPLE_RATE);
+    clock_gpio_init((uint)pins->i2s_mclk, CLOCKS_CLK_GPOUT0_CTRL_AUXSRC_VALUE_CLK_SYS, (float)mdiv);
+
+    if (!i2s_bring_up_on(pins->i2s_data, pins->i2s_clk_base, clk_swapped, (mdiv * 4u) << 8u))
+        return false;
+    /* the bit clock running before the codec is told what it is getting */
+    if (!es8311_init((unsigned)pins->i2c_sda, (unsigned)pins->i2c_scl)) return false;
+
+    return i2s_melody(2 /* both halves */, false, abort_fn);
 }
 
 static bool pcm_pass(const frank_pins_t *pins, int ch, bool (*abort_fn)(void)) {
@@ -750,6 +816,8 @@ bool audio_play(const detect_result_t *d, audio_src_t s, int ch,
             return tlv_pass(pins, TLV320_OUT_HP, ch, abort_fn);
         case AUDIO_SRC_TLV320_SPK:
             return tlv_pass(pins, TLV320_OUT_SPK, ch, abort_fn);
+        case AUDIO_SRC_ES8311:
+            return es8311_pass(pins, d->board->i2s_clk_swapped, abort_fn);
         default:            return false;
     }
 }
@@ -819,6 +887,16 @@ void audio_stop(const detect_result_t *d, audio_src_t s) {
             }
             if (pins->i2c_sda != PIN_NC && pins->i2c_scl != PIN_NC)
                 tlv320_quiet((unsigned)pins->i2c_sda, (unsigned)pins->i2c_scl);
+            break;
+        case AUDIO_SRC_ES8311:
+            /* clocks down, then the codec muted, then the master clock off */
+            if (s_i2s_up) {
+                pio_sm_set_enabled(s_pio, s_sm, false);
+                pio_sm_clear_fifos(s_pio, s_sm);
+            }
+            if (pins->i2c_sda != PIN_NC && pins->i2c_scl != PIN_NC)
+                es8311_quiet((unsigned)pins->i2c_sda, (unsigned)pins->i2c_scl);
+            if (pins->i2s_mclk != PIN_NC) gpio_deinit((uint)pins->i2s_mclk);
             break;
         case AUDIO_SRC_TS:
             if (ay_claim(pins)) {

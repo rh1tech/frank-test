@@ -100,6 +100,9 @@ static ui_menu_item_t audio_items[] = {
      * all of them. */
     { "TLV320 headphones",   'X', false, false, CMD_AUDIO_TLV320_HP },
     { "TLV320 speaker",      'W', false, false, CMD_AUDIO_TLV320_SPK },
+    /* The Olimex RP2350pc's codec. O for cOdec: the letters of its
+     * name are taken. */
+    { "ES8311 codec",        'O', false, false, CMD_AUDIO_ES8311 },
 };
 
 static ui_menu_item_t tests_items[] = {

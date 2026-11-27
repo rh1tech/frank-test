@@ -27,6 +27,7 @@
 
 #include "detect.h"
 #include "i2c_bb.h"
+#include "es8311/es8311.h"
 #include "pinsig.h"
 #include "mem_test.h"
 
@@ -259,11 +260,18 @@ static void tier1_probes(detect_result_t *r,
             }
             i2c_bb_release(sda, scl);
 
+            /* 0x18 is the TLV320's address and the ES8311's (the Olimex
+             * RP2350pc): the ES8311 says which it is in its chip ID. */
+            if (r->i2c_tlv320 && es8311_identify(sda, scl)) {
+                r->i2c_tlv320 = false;
+                r->i2c_es8311 = true;
+            }
+
             if (r->i2c_addr_n) break;
             sleep_ms(I2C_SCAN_BACKOFF_MS);
         }
 
-        if (r->i2c_ds3231 || r->i2c_rv3032 || r->i2c_tlv320) break;
+        if (r->i2c_ds3231 || r->i2c_rv3032 || r->i2c_tlv320 || r->i2c_es8311) break;
     }
 
     /* ---- 1-Wire: GP30 on megafrank, which is now the only board
@@ -375,6 +383,7 @@ static bool tier1_consistent(const detect_result_t *r,
      * otherwise differs from the mini's in GP8 alone. */
     if (r->i2c_rv3032 && !(d->caps & CAP_RTC_RV3032))      return false;
     if (r->i2c_tlv320 && !(d->caps & CAP_AUDIO_CODEC_I2C)) return false;
+    if (r->i2c_es8311 && !(d->caps & CAP_AUDIO_ES8311))    return false;
 
     /* A DS2401 that answered proves the board has one. A DS2401 that did
      * not answer proves nothing — the part is a DNP option on some
@@ -631,9 +640,9 @@ void detect_report(const detect_result_t *r) {
     else
         printf("  psram      none responded\n");
 
-    printf("  i2c        DS3231:%s  RV-3032:%s  TLV320:%s\n",
+    printf("  i2c        DS3231:%s  RV-3032:%s  TLV320:%s  ES8311:%s\n",
            r->i2c_ds3231 ? "yes" : "no", r->i2c_rv3032 ? "yes" : "no",
-           r->i2c_tlv320 ? "yes" : "no");
+           r->i2c_tlv320 ? "yes" : "no", r->i2c_es8311 ? "yes" : "no");
 
     if (r->i2c_addr_n) {
         printf("  i2c bus    ");

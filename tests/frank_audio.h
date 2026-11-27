@@ -42,6 +42,9 @@ typedef enum {
      * a working headphone jack gets recorded as a working speaker. */
     AUDIO_SRC_TLV320_HP,
     AUDIO_SRC_TLV320_SPK,
+    /* The Olimex RP2350pc's mono codec: one output, heard at the jack and
+     * through the board's amplifier alike. */
+    AUDIO_SRC_ES8311,
     AUDIO_SRC_COUNT
 } audio_src_t;
 

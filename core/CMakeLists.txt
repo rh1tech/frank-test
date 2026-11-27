@@ -36,7 +36,8 @@ add_library(frank_core STATIC
 )
 
 target_sources(frank_core PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}/../drivers/psram_init.c)
+    ${CMAKE_CURRENT_LIST_DIR}/../drivers/psram_init.c
+    ${CMAKE_CURRENT_LIST_DIR}/../drivers/es8311/es8311.c)
 
 target_include_directories(frank_core PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}
