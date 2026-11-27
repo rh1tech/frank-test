@@ -308,6 +308,18 @@ static void cmd_rtc(const char *a) {
     }
 }
 
+extern void sd_probe(unsigned cs, unsigned clk, unsigned mosi, unsigned miso);
+
+/* ~C sdprobe CS CLK MOSI MISO~: tests_sd.c's card bring-up on any pins */
+static void cmd_sdprobe(const char *a) {
+    unsigned cs, clk, mosi, miso;
+    if (sscanf(a, "%u %u %u %u", &cs, &clk, &mosi, &miso) != 4) {
+        printf("sdprobe CS CLK MOSI MISO\n");
+        return;
+    }
+    sd_probe(cs, clk, mosi, miso);
+}
+
 /* ------------------------------------------------------------------ */
 /* Board identity                                                      */
 /* ------------------------------------------------------------------ */
@@ -1253,6 +1265,7 @@ int main(void) {
     detect_run(&g_detect);
     detect_report(&g_detect);
     frank_console_add("rtc", cmd_rtc, "[set YYYY-MM-DD hh:mm:ss | backup | reg R [V]]: the wall clock");
+    frank_console_add("sdprobe", cmd_sdprobe, "CS CLK MOSI MISO: the SD bring-up on these pins");
 
     /* Pretend to be another board, for bring-up on a bench rig.
      *

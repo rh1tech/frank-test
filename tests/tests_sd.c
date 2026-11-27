@@ -325,6 +325,21 @@ static bool sd_bring_up(const sd_pins_t *p, const char **why) {
     return true;
 }
 
+/* ~C sdprobe CS CLK MOSI MISO~: the bring-up above on any four pins, for a
+ * board whose card will not answer where its descriptor says. Prints what
+ * DAT0 idles at under the pull-up and how far the card got. */
+void sd_probe(unsigned cs, unsigned clk, unsigned mosi, unsigned miso) {
+    const sd_pins_t p = { cs, clk, mosi, miso };
+    sd_pins_init(&p);
+    sleep_ms(2);
+    const bool idle_high = gpio_get(miso);
+    const char *why = "ok";
+    const bool ok = sd_bring_up(&p, &why);
+    if (ok) sd_deselect(&p);
+    printf("sdprobe CS %u CLK %u MOSI %u MISO %u: DAT0 idles %s, %s%s%s\n", cs, clk, mosi, miso,
+           idle_high ? "high" : "LOW", ok ? "card up: " : "", ok ? s_card.type : why, "");
+}
+
 /* ------------------------------------------------------------------ */
 /* The rows                                                            */
 /* ------------------------------------------------------------------ */
@@ -492,10 +507,12 @@ static ui_test_state_t t_sd_read(const detect_result_t *d, char *detail,
 static spi_inst_t *spi_for(const sd_pins_t *p) {
     /* Within each group of eight GPIOs the SPI functions run RX, CSn,
      * SCK, TX and then repeat; alternate groups belong to alternate
-     * instances. */
+     * instances. The three lines need one instance, not one group: the
+     * Olimex RP2350pc has SCK and TX on GP10/11 and RX on GP24, all SPI1. */
     if ((p->miso & 3u) != 0u || (p->cs & 3u) != 1u ||
         (p->clk  & 3u) != 2u || (p->mosi & 3u) != 3u) return NULL;
-    if ((p->miso / 8u) != (p->clk / 8u) || (p->clk / 8u) != (p->mosi / 8u))
+    if (((p->miso / 8u) & 1u) != ((p->clk / 8u) & 1u) ||
+        ((p->clk / 8u) & 1u) != ((p->mosi / 8u) & 1u))
         return NULL;
 
     return ((p->clk / 8u) & 1u) ? spi1 : spi0;
