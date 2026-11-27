@@ -308,6 +308,13 @@ static void cmd_rtc(const char *a) {
     }
 }
 
+/* ~C detect~: the boot's detection report again, for a console that
+ * attaches after it was printed */
+static void cmd_detect(const char *a) {
+    (void)a;
+    detect_report(&g_detect);
+}
+
 extern void sd_probe(unsigned cs, unsigned clk, unsigned mosi, unsigned miso);
 
 /* ~C sdprobe CS CLK MOSI MISO~: tests_sd.c's card bring-up on any pins */
@@ -1269,6 +1276,7 @@ int main(void) {
     detect_report(&g_detect);
     frank_console_add("rtc", cmd_rtc, "[set YYYY-MM-DD hh:mm:ss | backup | reg R [V]]: the wall clock");
     frank_console_add("sdprobe", cmd_sdprobe, "CS CLK MOSI MISO: the SD bring-up on these pins");
+    frank_console_add("detect", cmd_detect, "the boot's board detection report again");
 
     /* Pretend to be another board, for bring-up on a bench rig.
      *
