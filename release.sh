@@ -90,13 +90,14 @@ SUCCEEDED=(); FAILED=()
 
 build_one() {
     local label="$1" src="$2" builddir="$3" board="$4" target="$5" out="$6"
+    shift 6   # the rest: extra cmake options
 
     echo ""
     echo "────────────────────────────────────────────────────────────"
     echo -e "${CYAN}Building: $out${NC}"
 
     rm -rf "$builddir"
-    if cmake -S "$src" -B "$builddir" -DPICO_BOARD="$board" >/dev/null 2>&1 \
+    if cmake -S "$src" -B "$builddir" -DPICO_BOARD="$board" "$@" >/dev/null 2>&1 \
        && cmake --build "$builddir" -j"$JOBS" >/dev/null 2>&1 \
        && [[ -f "$builddir/${target}.uf2" ]]; then
         cp "$builddir/${target}.uf2" "$RELEASE_DIR/$out"
@@ -165,6 +166,10 @@ build_one "z0pa"    app   app/build-rel-z0pa frank_z0 \
           frank-test           "frank-test_${VERSION_US}_z0pa.uf2"
 build_one "slave"   slave slave/build-release frank_core2u_slave \
           frank-core2u-slave   "frank-test_${VERSION_US}_slave.uf2"
+# FRANK Next rev B's slave: the same program on its mirrored link wiring
+# (common/frank_next_b_slave.h). Not run on hardware: no board built yet.
+build_one "slave_b" slave slave/build-release-b frank_core2u_slave \
+          frank-core2u-slave   "frank-test_${VERSION_US}_slave_b.uf2" -DSLAVE_NEXT_B=ON
 
 echo ""
 echo "────────────────────────────────────────────────────────────"

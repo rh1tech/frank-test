@@ -26,6 +26,15 @@
  */
 
 #include "frank_core2u_board.h"
+#if FRANK_SLAVE_NEXT_B
+#include "frank_next_b_slave.h"
+#endif
+#ifndef S_LINK_A_REVERSED
+#define S_LINK_A_REVERSED 0
+#endif
+#ifndef S_LINK_B_REVERSED
+#define S_LINK_B_REVERSED 0
+#endif
 #include "heartbeat.h"
 #include "link_bus.h"
 #include "link_proto.h"
@@ -160,7 +169,9 @@ int main(void) {
     printf("\nFRANK Core 2U slave firmware v%s\n", FIRMWARE_VERSION);
     printf("sys_clk %u MHz\n", (unsigned)(clock_get_hz(clk_sys) / 1000000u));
 
+#ifdef S_LED_PIN
     heartbeat_init_gpio(S_LED_PIN);
+#endif
     heartbeat_set(HB_BOOT);
 
     collect_identity();
@@ -183,11 +194,13 @@ int main(void) {
 
     /* Link up. The slave transmits on bus B and receives on bus A —
      * the mirror image of the master's assignment. */
-    link_init(&g_link, LINK_PIO,
-              S_LINK_B_DATA_BASE,   /* we transmit on bus B */
-              S_LINK_A_DATA_BASE,   /* we receive on bus A  */
-              S_LINK_DB_OUT, S_LINK_DB_IN,
-              S_LINK_FS, false /* master drives FS */);
+    const link_pins_t pins = {
+        .tx = {S_LINK_B_DATA_BASE, S_LINK_B_CLK, S_LINK_B_VALID, S_LINK_B_REVERSED},  /* we transmit on bus B */
+        .rx = {S_LINK_A_DATA_BASE, S_LINK_A_CLK, S_LINK_A_VALID, S_LINK_A_REVERSED},  /* we receive on bus A  */
+        .db_out = S_LINK_DB_OUT, .db_in = S_LINK_DB_IN,
+        .fs = S_LINK_FS, .fs_is_output = false,   /* master drives FS */
+    };
+    link_init_pins(&g_link, LINK_PIO, &pins);
 
     /* Same seed as the master, so each side can verify what it receives
      * against a locally generated copy. */

@@ -24,6 +24,8 @@ set(PICO_BOARD "frank_core2u_slave" CACHE STRING "Pico board type" FORCE)
 #   USB_HID_ENABLED  OFF -> USB CDC serial console on J9
 #                    ON  -> UART1 serial console on the J4 header
 option(USB_HID_ENABLED "Move the slave console from USB CDC to UART1" OFF)
+# FRANK Next rev B's slave: its link wired mirrored (common/frank_next_b_slave.h)
+option(SLAVE_NEXT_B "Build for the FRANK Next rev B slave" OFF)
 
 set(CPU_SPEED   "252" CACHE STRING "CPU clock in MHz")
 set(PSRAM_SPEED "133" CACHE STRING "PSRAM max frequency in MHz")
@@ -67,6 +69,7 @@ target_include_directories(frank-core2u-slave PRIVATE
 pico_generate_pio_header(frank-core2u-slave ${FW_ROOT}/common/link_bus.pio)
 
 target_compile_definitions(frank-core2u-slave PRIVATE
+    FRANK_SLAVE_NEXT_B=$<BOOL:${SLAVE_NEXT_B}>
     CPU_CLOCK_MHZ=${CPU_SPEED}
     CPU_VOLTAGE=${CPU_VOLTAGE}
     PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
