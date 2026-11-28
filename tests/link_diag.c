@@ -127,12 +127,14 @@ static void slave_reset_pulse(void) {
     sleep_ms(5);
 }
 
-void diag_link_init(int slave_run_pin) {
-    link_init(&g_link, LINK_PIO,
-              M_LINK_A_DATA_BASE,   /* we transmit on bus A */
-              M_LINK_B_DATA_BASE,   /* we receive on bus B  */
-              M_LINK_DB_OUT, M_LINK_DB_IN,
-              M_LINK_FS, true /* master drives FS */);
+void diag_link_init(int slave_run_pin, bool b_mirrored) {
+    const link_pins_t pins = {
+        .tx = {M_LINK_A_DATA_BASE, M_LINK_A_CLK, M_LINK_A_VALID, false},       /* we transmit on bus A */
+        .rx = {M_LINK_B_DATA_BASE, M_LINK_B_CLK, M_LINK_B_VALID, b_mirrored},  /* we receive on bus B  */
+        .db_out = M_LINK_DB_OUT, .db_in = M_LINK_DB_IN,
+        .fs = M_LINK_FS, .fs_is_output = true,   /* master drives FS */
+    };
+    link_init_pins(&g_link, LINK_PIO, &pins);
 
     /* Both sides fill their transmit buffer with the same pattern from
      * the same seed, so each can verify what it receives without the

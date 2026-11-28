@@ -51,7 +51,9 @@ typedef struct {
  * one link pin that is not the same on every board with a link: the rest
  * are identical across the Core 2, the Core 2U and FRANK Next, and this
  * one either exists or does not. */
-void diag_link_init(int slave_run_pin);
+/* b_mirrored: bus B arrives bit-mirrored (FRANK Next rev B, whose slave
+ * has its link lines reversed); the words are turned back on receipt. */
+void diag_link_init(int slave_run_pin, bool b_mirrored);
 
 /* Run the whole sequence: handshake, remote self-test, rate sweep,
  * verified transfers, latency. Renders progress into the console log

@@ -12,7 +12,9 @@
  * frank_next2 netlist (frank-sdk boards/sb.yaml). Included after it.
  *
  * The link is rev A's mirrored: the data run D7..D0 upwards, CLK and VALID
- * below them, so link_init_pins() takes the reversed layout on this side.
+ * below them. Both ends send at the full rate as they are, and each turns
+ * the words it receives back: this side bus A, the master bus B
+ * (tests/link_diag.c, FRANK_BOARD_NEXT_B).
  * PSRAM (GPIO0) and the console UART (GPIO24/25, J6) are where they were.
  * GPIO26-29 are the RM2 radio's SPI now: there is no LED to beat.
  */

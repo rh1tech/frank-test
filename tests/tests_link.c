@@ -60,7 +60,7 @@ void tests_link_init(const detect_result_t *d) {
      * CAP_LINK_RUN keeps one source of truth: the capability says the
      * board can do it, the pin says where, and link_diag.c does nothing
      * with a negative one. */
-    diag_link_init(d->board->pins.link_run);
+    diag_link_init(d->board->pins.link_run, d->board->id == FRANK_BOARD_NEXT_B);
     s_inited = true;
 }
 
