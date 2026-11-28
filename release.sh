@@ -129,7 +129,8 @@ build_one() {
 # whose console is where its own header says: nowhere for xt8086, whose
 # current revision took its old console TX for the right audio channel,
 # and GP46/GP45 for frank_next. frank_zx wires J2 the same way and takes
-# the next image rather than a sixth.
+# the next image rather than a sixth, and so does FRANK Next rev B (J10):
+# detection tells the two revisions apart.
 #
 # FRANK Z0 does get one, and not for the console alone. GP0/GP1 are bare
 # header pins there, so rp2350b runs on it harmlessly; but the board's
@@ -150,7 +151,7 @@ build_one "rp2350b" app   app/build-rel-b   frank_gb \
           frank-test           "frank-test_${VERSION_US}_rp2350b.uf2"
 build_one "xt8086"  app   app/build-rel-xt  frank_xt \
           frank-test           "frank-test_${VERSION_US}_xt8086.uf2"
-build_one "next"    app   app/build-rel-next frank_nx \
+build_one "next"    app   app/build-rel-next frank_na \
           frank-test           "frank-test_${VERSION_US}_next.uf2"
 build_one "z0"      app   app/build-rel-z0  frank_fz \
           frank-test           "frank-test_${VERSION_US}_z0.uf2"

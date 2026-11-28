@@ -16,7 +16,7 @@ if(NOT DEFINED PICO_BOARD)
 endif()
 # frank-test's own names before the headers moved, still taken
 set(_frank_legacy_boards
-    frank_a=frank_ga frank_b=frank_gb frank_next=frank_nx frank_xt8086=frank_xt
+    frank_a=frank_ga frank_b=frank_gb frank_next=frank_na frank_nx=frank_na frank_xt8086=frank_xt
     frank_core2_master=frank_c2 frank_core2_slave=frank_sl
     frank_core2u_master=frank_c2 frank_core2u_slave=frank_sl)
 foreach(_m ${_frank_legacy_boards})
