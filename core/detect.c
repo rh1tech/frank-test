@@ -343,8 +343,8 @@ static bool tier1_consistent(const detect_result_t *r,
      * GP0-22 and GP26-28" — that happens to be true of the one board the
      * exemption was written for. It is false of every PGA2350 carrier,
      * and a Pimoroni PGA2350 carries 8 MB on GP47 just as a Plus 2 does.
-     * So on a real OldSkoolFRANK the module's own PSRAM vetoed
-     * oldskoolfrank, frank_pga and megafrank, and FRANK - the only board
+     * So on a real Oldskool the module's own PSRAM vetoed
+     * oldskool, frank_pga and megafrank, and FRANK - the only board
      * exempt - won by being the last one standing, then opened HDMI on a
      * board jumpered for VGA. Measured on hardware, not inferred. */
     if (!wants_qmi_psram && !d->module_memory && r->psram_cs_found != PIN_NC &&

@@ -19,7 +19,7 @@
 #include "registry.h"
 
 #include "i2c_bb.h"
-#include "video_detect.h"
+#include "pin_pair.h"
 #include "ui_video.h"
 
 #include "hardware/gpio.h"
@@ -32,21 +32,20 @@
 /* Video                                                               */
 /* ------------------------------------------------------------------ */
 
-static ui_test_state_t t_video_detect(const detect_result_t *d, char *detail,
-                                      unsigned len, test_progress_fn p) {
-    (void)p;
-    /* Re-running the detectors here would mean tearing the video mode
-     * down mid-run, so this reports what came up instead. What is being
-     * tested is the decision, not the probe. */
+static ui_test_state_t t_video_mode(const detect_result_t *d, char *detail,
+                                    unsigned len, test_progress_fn p) {
+    (void)d; (void)p;
+    /* Which output is running. Nothing is detected any more - the image
+     * is built for one output and the Video menu changes it - so this
+     * reports the mode that came up rather than a verdict. */
     const ui_video_backend_t *b = ui_video_current();
     if (!b) {
         snprintf(detail, len, "no backend");
         return TEST_FAIL;
     }
-    /* The detector ran and reached a verdict; that is what this row is
-     * about. Whether a sink is attached is unknowable on this hardware
-     * (no HPD anywhere in the fleet) and is not this board's fault, so it
-     * is not folded into a pass or a fail. */
+    /* Whether a sink is attached is unknowable on this hardware (no HPD
+     * anywhere in the fleet) and is not this board's fault, so it is not
+     * folded into a pass or a fail. */
     snprintf(detail, len, "%s", frank_video_mode_name(b->mode));
     return TEST_PASS;
 }
@@ -88,7 +87,7 @@ static ui_test_state_t t_video_out(const detect_result_t *d, char *detail,
 
     /* No resolution here. It used to say "640x480" unconditionally,
      * which is a lie on composite — that path scans 320x240. The
-     * backend's own name carries the geometry and "Video detect" prints
+     * backend's own name carries the geometry and "Video mode" prints
      * the mode, so this row reports the one thing it measured. */
     snprintf(detail, len, "%u Hz", (unsigned)(frames * 20u));
     return TEST_PASS;
@@ -443,7 +442,7 @@ static ui_test_state_t t_gpio_short(const detect_result_t *d, char *detail,
 
 
 
-        int link = video_test_pins(pin, pin + 1);
+        int link = pin_pair_test(pin, pin + 1);
         if (link & 1) {
             if (first_a < 0) { first_a = (int)pin; first_b = (int)pin + 1; }
             found++;
@@ -575,7 +574,7 @@ static ui_test_state_t t_clock_xcheck(const detect_result_t *d, char *detail,
 /* ------------------------------------------------------------------ */
 
 const frank_test_t frank_tests_board[] = {
-    { "Video detect",   ICON_DISPLAY, 0, CAP_VIDEO_ANY, t_video_detect },
+    { "Video mode",     ICON_DISPLAY, 0, CAP_VIDEO_ANY, t_video_mode   },
     { "Video output",   ICON_DISPLAY, 0, CAP_VIDEO_ANY, t_video_out    },
     { "I2C bus scan",   ICON_CHIP,    CAP_I2C, 0, t_i2c_scan     },
     { "Tape switch",    ICON_CASSETTE, CAP_TAPE_DIP_GATED, 0, t_tape_switch },

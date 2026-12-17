@@ -43,7 +43,6 @@ bool tests_link_poll(void);
 #include "ui_desktop.h"
 #include "ui_input.h"
 #include "ui_video.h"
-#include "video_detect.h"
 #include "video_select.h"
 
 #include "hardware/clocks.h"
@@ -63,7 +62,6 @@ bool tests_link_poll(void);
 #endif
 
 static detect_result_t    g_detect;
-static video_detect_t     g_video;
 static video_choice_t     g_choice;
 
 /* The stored "keep the serial console" preference, read once at start-up
@@ -287,6 +285,7 @@ static void gate_menus(void) {
         { AUDIO_SRC_PCM5122, CMD_AUDIO_PCM5122 },
         { AUDIO_SRC_TLV320_HP,  CMD_AUDIO_TLV320_HP  },
         { AUDIO_SRC_TLV320_SPK, CMD_AUDIO_TLV320_SPK },
+        { AUDIO_SRC_I2S_TDA1545A, CMD_AUDIO_I2S_TDA1545A },
     };
     for (unsigned i = 0; i < count_of(audio_cmds); i++)
         ui_desktop_set_cmd_enabled(audio_cmds[i].cmd,
@@ -791,7 +790,8 @@ static void do_command(int cmd) {
 
         case CMD_AUDIO_PWM: case CMD_AUDIO_I2S: case CMD_AUDIO_TS:
         case CMD_AUDIO_PCM5122:
-        case CMD_AUDIO_TLV320_HP: case CMD_AUDIO_TLV320_SPK: {
+        case CMD_AUDIO_TLV320_HP: case CMD_AUDIO_TLV320_SPK:
+        case CMD_AUDIO_I2S_TDA1545A: {
             /* The one audio path whose hardware is optional. The board
              * declares that it can take the hat, not that one is fitted,
              * so the menu item is always live - and without this the
@@ -819,6 +819,7 @@ static void do_command(int cmd) {
                           : cmd == CMD_AUDIO_TS  ? AUDIO_SRC_TS
                           : cmd == CMD_AUDIO_TLV320_HP  ? AUDIO_SRC_TLV320_HP
                           : cmd == CMD_AUDIO_TLV320_SPK ? AUDIO_SRC_TLV320_SPK
+                          : cmd == CMD_AUDIO_I2S_TDA1545A ? AUDIO_SRC_I2S_TDA1545A
                                                  : AUDIO_SRC_PCM5122);
             redraw();
             break;
@@ -1317,10 +1318,6 @@ int main(void) {
            (unsigned)g_detect.psram_write_kbps,
            (unsigned)g_detect.psram_read_kbps);
 
-    stage("video detect");
-    video_detect_run(g_detect.board, &g_video);
-    video_detect_report(&g_video);
-
     /* The keyboard before the boot window, so there is something to
      * hold a key on. The window's only input used to be the console, and
      * on every board with PS/2 the mouse now takes GP0/GP1 from the
@@ -1357,7 +1354,7 @@ int main(void) {
     }
 
     stage("video select");
-    video_select_boot_window(g_detect.board, &g_video, 2000, &g_choice);
+    video_select_boot_window(g_detect.board, 2000, &g_choice);
 
 
     /* The boot window and the sticky setting both check the board's
@@ -1368,7 +1365,7 @@ int main(void) {
     if (g_choice.mode != VIDEO_AUTO &&
         !ui_video_mode_implemented(g_choice.mode)) {
         printf("[video] %s is wired on this board but not implemented "
-               "in this firmware; using autodetect\n",
+               "in this firmware; using the build's output\n",
                frank_video_mode_name(g_choice.mode));
         g_choice.mode = VIDEO_AUTO;
     }

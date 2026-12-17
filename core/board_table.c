@@ -59,12 +59,12 @@
  *
  *     That still holds, but it was written as "no GPIO reaches any of the
  *     ESP's control pins", which is wider than the netlists support.
- *     oldskoolfrank brings GPIO2 and GPIO0 back to GP23 and GP24. It
+ *     FRANK Oldskool brings GPIO2 and GPIO0 back to GP23 and GP24. It
  *     changes nothing about resetting the part - CH_PD there is not
  *     connected to anything at all and RST is on SW3, so the straps
  *     cannot be made to take effect - but the two pins are wired, they
  *     carry pull-ups, and those pull-ups are what tells this board apart
- *     from frank_pga. See sig_oldskoolfrank.
+ *     from frank_pga. See sig_oldskool.
  */
 
 #include "board_desc.h"
@@ -148,9 +148,9 @@ static const pinsig_entry_t sig_frank_pga[] = {
     { 0, PINSIG_HIGH }, { 1, PINSIG_HIGH },
     { 2, PINSIG_HIGH }, { 3, PINSIG_HIGH },    /* TXS0104 A-side, 10K    */
     /* Bare pads, and the only thing left that separates this board from
-     * oldskoolfrank — which brings its ESP-01S strapping pins back here
+     * FRANK Oldskool — which brings its ESP-01S strapping pins back here
      * through 1K. Everything above is now identical on the two: see
-     * sig_oldskoolfrank for why GP0-3 stopped being a discriminator. */
+     * sig_oldskool for why GP0-3 stopped being a discriminator. */
     { 23, PINSIG_FLOAT }, { 24, PINSIG_FLOAT },
     { 28, PINSIG_FLOAT }, { 29, PINSIG_FLOAT },/* no I2C                 */
     { 30, PINSIG_FLOAT },                      /* no 1-Wire              */
@@ -169,37 +169,31 @@ static const pinsig_entry_t sig_megafrank[] = {
     { 47, PINSIG_HIGH },                       /* the module's PSRAM CS  */
 };
 
-/* This said "oldskoolfrank drives PS/2 through bare 1K series resistors
- * with no pull-up to 3V3, so GP0..3 float where frank_pga's are held
- * high", and expected all four to float. Every part of that is wrong,
- * and it was wrong when it was written rather than overtaken by a board
- * revision — the netlist has not changed.
+/* FRANK Oldskool, from the rev 2.00 netlist. It carries over the first
+ * design's signature unchanged, because the pins it reads did not move.
  *
- * R10-R13 are 1K to +3V3, not series resistors into the connector. The
- * generator prints one hop, so `GPIO0 -> R10[1K].pin1` says nothing
- * about where R10's other end goes, and it was read as though it went to
- * the MDC-036. It goes to the rail. All four pins are held high, exactly
- * as frank_pga's are through its 10K.
+ * R10-R13 are 1K to +3V3, so GP0-3 read high exactly as frank_pga's do
+ * through its 10K. (The first signature read R10 as a series resistor
+ * into the MDC-036, expected the pins to float, and the board identified
+ * itself as a FRANK PGA.)
  *
- * The cost was not four wrong entries, it was the identification: with
- * GP0-3 high and everything else in the old signature agreeing, a real
- * oldskoolfrank matched frank_pga's whole signature and only three of
- * its own seven. It reported itself as a FRANK PGA, confidently, and
- * would have gone on doing so.
+ * What separates it from frank_pga is the ESP-01S strapping: GP23 and
+ * GP24 reach the module's GPIO2 and GPIO0 through 1K, each with a 10K
+ * pull-up on the carrier (R1/R3, R2/R4), so both read high with no
+ * module fitted. frank_pga leaves both unconnected.
  *
- * What actually separates the two is the ESP-01S strapping. Both boards
- * carry an ESP-01S on the same UART, but oldskoolfrank alone brings
- * GPIO2 and GPIO0 back to the MCU — GP23 and GP24, through 1K, each with
- * a 10K pull-up to 3V3 of its own (R1/R3 and R2/R4). Both read high, and
- * they do so with no module fitted, because those four resistors are on
- * the carrier rather than on the ESP. frank_pga leaves both pins
- * unconnected. */
-static const pinsig_entry_t sig_oldskoolfrank[] = {
+ * What does not separate it is a FRANK M2 with an RP2350B: measured,
+ * it reads exactly this on every pin, and `frank`'s shorter signature
+ * ties. The longer one wins, and that is the right answer in practice -
+ * the M2's ESP-01 is on GP38/39 as here, not on the original FRANK's
+ * GP20/21, and its SD, PS/2, I2S, pad and video pins are this board's
+ * too. Video is unaffected either way: it is chosen by the image. */
+static const pinsig_entry_t sig_oldskool[] = {
     { 0, PINSIG_HIGH }, { 1, PINSIG_HIGH },
     { 2, PINSIG_HIGH }, { 3, PINSIG_HIGH },    /* R10-R13, 1K to 3V3     */
     { 23, PINSIG_HIGH }, { 24, PINSIG_HIGH },  /* ESP GPIO2/GPIO0, 1K+10K*/
     { 28, PINSIG_FLOAT }, { 30, PINSIG_FLOAT },
-    { 47, PINSIG_HIGH },                       /* the module's PSRAM CS  */
+    { 47, PINSIG_HIGH },                       /* PSRAM CS, R43 10K      */
 };
 
 static const pinsig_entry_t sig_core2_master[] = {
@@ -269,8 +263,8 @@ static const pinsig_entry_t sig_next[] = {
  * removing them are not the reasons first written here.
  *
  * GP44 was simply wrong. It expected high, from reading "R48 is 1K to
- * 3V3" and stopping there, which is the mistake sig_oldskoolfrank
- * records at length. There is a BC850 on that collector and with nothing
+ * 3V3" and stopping there, which is the mistake sig_oldskool
+ * records. There is a BC850 on that collector and with nothing
  * in the tape jack it rests conducting: measured low over SWD. It is
  * left out rather than flipped, because what it reads with a lead
  * plugged in has not been measured either.
@@ -591,66 +585,49 @@ const frank_board_desc_t frank_board_table[] = {
 
 /* ---------------------------------------------------------------- */
 {
-    .id = FRANK_BOARD_OLDSKOOLFRANK, .name = "OldSkoolFRANK",
+    .id = FRANK_BOARD_OLDSKOOL, .name = "FRANK Oldskool",
     .slug = "oldskool",
+    /* Revision 2.00, frank-lab/frank_oldskool. It replaces OldSkoolFRANK,
+     * which was never released, and keeps its slug because the pins
+     * that identify a board are the same on both.
+     *
+     * A PGA2350, so the 8 MB that answers on GP47 belongs to the module;
+     * the carrier only adds R43, a 10K pull-up on that chip select. */
     .mcu = FRANK_MCU_RP2350B, .role = FRANK_ROLE_SINGLE,
-    /* PGA2350, so the 8 MB that answers on GP47 belongs to the module
-     * and not to this carrier. Without saying so, that PSRAM vetoed this
-     * descriptor out of its own identification and the board reported
-     * itself as a FRANK. */
     .module_memory = true,
-    /* HDMI and VGA are the same eight pins, and which socket they reach
-     * is decided by three solder jumpers.
-     *
-     * GP12-19 each drive a 220R resistor. On the HDMI side the eight
-     * legs are four differential pairs; JP3, JP4 and JP5 short each
-     * colour pair's two legs together, which turns them into one node
-     * feeding one pin of the DSUB-15 — blue on GP12/13, green on GP14/15,
-     * red on GP16/17, with GP18 and GP19 going straight to HSYNC and
-     * VSYNC. That is the fleet's ladder order, B0 B1 G0 G1 R0 R1 HS VS,
-     * so the HSTX VGA backend drives it unmodified.
-     *
-     * The two resistors per colour are equal rather than weighted, so
-     * the four codes give three levels and not four: 01 and 10 are the
-     * same voltage. Worth knowing when the greys look coarser here than
-     * on megafrank, which uses a real 2R/R ladder.
-     *
-     * Both outputs are declared, because either can be jumpered and an
-     * operator can still ask for the other by holding H at boot. Which
-     * one comes up unasked is video_default below. */
+    /* HDMI and VGA are the same eight pins, and the builder decides
+     * which socket is live. GP12-19 each drive a dual-footprint
+     * resistor, 270R for HDMI or the VGA ladder value (1K/330R per
+     * colour, 100R on the syncs), and JP3-JP5 join each colour's two
+     * legs into one DE-15 line. Both outputs are declared, so either
+     * image runs here; which one opens is the image's choice, not this
+     * descriptor's. */
     .caps = CAP_VIDEO_HDMI | CAP_VIDEO_VGA
-          | CAP_AUDIO_I2S | CAP_AUDIO_AMP
-          | CAP_SD | CAP_PS2 | CAP_GAMEPAD_DB9 | CAP_TAPE_IN
+          | CAP_AUDIO_I2S | CAP_AUDIO_TDA1545A | CAP_AUDIO_AMP
+          | CAP_SD | CAP_PS2 | CAP_GAMEPAD_NES | CAP_TAPE_IN
           | CAP_USB_DEVICE | CAP_USB_HOST | CAP_USB_HUB | CAP_USB_MUX
           | CAP_ESP01 | CAP_LED_PLAIN,
+    /* The DB9 is a NES pad port - CLK, LATCH, DATA1, DATA2 on the
+     * fleet's pins - not the Atari-style direct wiring the first
+     * design had. */
     .pins = { PINS_NONE, PINS_UART01, PINS_PS2_TXS, PINS_SD_SPI,
               PINS_I2S_TDA, PINS_PAD_NES,
               .video_base = 12, .led_plain = 25,
               .esp_uart_tx = 38, .esp_uart_rx = 39,
-              /* The one board whose ESP-01S strapping pins reach the
-               * MCU. Recorded so the short sweep leaves them alone and
-               * so the signature's claim on them has a stated source;
-               * nothing drives them, because with CH_PD unconnected and
-               * RST on SW3 there is no way to make the part sample
-               * them. */
+              /* The ESP-01S strapping pins, each through 1K with a 10K
+               * pull-up on the carrier (R1/R3, R2/R4). Recorded so the
+               * short sweep leaves them alone and so the signature's
+               * claim on them has a stated source; nothing drives them,
+               * because CH_PD is unconnected and RST is on S5. */
               .esp_gpio0 = 24, .esp_gpio2 = 23,
               .tape_in = 22 },
-    SIG(sig_oldskoolfrank),
-    /* VGA unless somebody says otherwise. The detector cannot see a
-     * solder jumper, so on this board alone the descriptor knows better
-     * than the probe - see board_desc.h and video_select.h. */
-    .video_default = VIDEO_VGA,
-    /* The TDA1545A calls word-select high the left channel where I2S
-     * calls it the right, so left and right came out of the sides they
-     * are not named after. Heard on the bench; the board's own wiring
-     * from the DAC to the jack was traced and is conventional. */
-    .i2s_lr_swapped = true,
+    SIG(sig_oldskool),
     .flash_bytes = 0, .psram_bytes = 0,
-    .manual_note = "Video is chosen by solder jumpers JP3/JP4/JP5, not by "
-                   "firmware: closed is VGA on J11, open is HDMI on J10. "
-                   "VGA is what comes up unasked; hold H at boot for the "
-                   "other. The DAC is a TDA1545A, not a TDA1387, into an "
-                   "LM358 rather than a PAM8403. S2 selects the USB mux.",
+    .manual_note = "Video is HDMI or VGA by what is soldered (JP3-JP5): "
+                   "flash the _hdmi or _vga image to match. JP6 picks "
+                   "the DAC: open is a TDA1387T, test it with TDA (I2S); "
+                   "closed is a TDA1545A, test it with TDA1545A (I2S). "
+                   "S2 selects the USB mux.",
 },
 
 
@@ -905,9 +882,8 @@ const frank_board_desc_t frank_board_table[] = {
      * digitises that analogue VGA and sends it out as TMDS on J9. There is
      * no other connector. So the firmware generates VGA and the operator
      * plugs in an HDMI cable, and it has no HDMI path of its own to offer:
-     * CAP_VIDEO_HDMI is not declared, and video_detect.c's "a VGA-only
-     * board is the one case where the verdict still stands" applies here
-     * and nowhere else.
+     * CAP_VIDEO_HDMI is not declared, so an _hdmi image falls back to
+     * VGA here - the one output the board has.
      *
      * The pin order is the fleet's, one octave up: B0 B1 G0 G1 R0 R1 HS
      * VS from video_base, which is the same byte the HSTX VGA backend

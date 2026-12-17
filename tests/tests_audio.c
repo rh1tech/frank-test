@@ -128,6 +128,7 @@ const char *audio_src_name(audio_src_t s) {
         case AUDIO_SRC_PCM5122: return "PCM5122";
         case AUDIO_SRC_TLV320_HP:  return "TLV320 phones";
         case AUDIO_SRC_TLV320_SPK: return "TLV320 speaker";
+        case AUDIO_SRC_I2S_TDA1545A: return "TDA1545A (I2S)";
         default:            return "?";
     }
 }
@@ -142,6 +143,7 @@ frank_caps_t audio_src_cap(audio_src_t s) {
          * and would have hidden xt8086's only output. */
         case AUDIO_SRC_PWM: return CAP_AUDIO_MUX | CAP_AUDIO_PWM;
         case AUDIO_SRC_I2S: return CAP_AUDIO_I2S;
+        case AUDIO_SRC_I2S_TDA1545A: return CAP_AUDIO_TDA1545A;
         case AUDIO_SRC_TS:  return CAP_TURBOSOUND;
         case AUDIO_SRC_PCM5122: return CAP_AUDIO_PCM5122;
         /* Both outputs live behind the one capability: the codec is
@@ -359,8 +361,8 @@ static bool i2s_tone(uint32_t hz, bool left, bool right, uint32_t ms,
     return true;
 }
 
-/* `swap_lr` is the board's, not the protocol's — see i2s_lr_swapped in
- * board_desc.h. The two labels are exchanged here rather than in
+/* `swap_lr` is the DAC's, not the protocol's — see CAP_AUDIO_TDA1545A in
+ * frank_caps.h. The two labels are exchanged here rather than in
  * i2s_tone(), whose packing is correct for I2S and whose comment above
  * explains at length how the halves were established; a DAC that reads
  * the frame the other way round is a fact about the DAC, and this is the
@@ -742,7 +744,10 @@ bool audio_play(const detect_result_t *d, audio_src_t s, int ch,
     switch (s) {
         case AUDIO_SRC_I2S:
             return i2s_pass_on(pins->i2s_data, pins->i2s_clk_base, ch,
-                               d->board->i2s_lr_swapped, abort_fn);
+                               false, abort_fn);
+        case AUDIO_SRC_I2S_TDA1545A:
+            return i2s_pass_on(pins->i2s_data, pins->i2s_clk_base, ch,
+                               true, abort_fn);
         case AUDIO_SRC_PWM: return pwm_pass(pins, ch, abort_fn);
         case AUDIO_SRC_TS:  return ts_pass(pins, ch, abort_fn);
         case AUDIO_SRC_PCM5122: return pcm_pass(pins, ch, abort_fn);
@@ -786,6 +791,7 @@ void audio_stop(const detect_result_t *d, audio_src_t s) {
 
     switch (s) {
         case AUDIO_SRC_I2S:
+        case AUDIO_SRC_I2S_TDA1545A:
             if (s_i2s_up) {
                 pio_sm_set_enabled(s_pio, s_sm, false);
                 pio_sm_clear_fifos(s_pio, s_sm);

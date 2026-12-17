@@ -12,30 +12,17 @@
  * Precedence, highest first:
  *
  *   1. a key held during the boot window   H / V / C / A
- *   2. the sticky choice in the FRANKID record
- *   3. -DFRANK_VIDEO=<hdmi|vga|composite>
- *   4. the descriptor's video_default, where it declares one
- *   5. autodetect (video_detect.c)
- *   6. HDMI, or the board's only output if it has no HDMI
+ *   2. a mode the Video menu asked for before it rebooted
+ *   3. the build: -DFRANK_VIDEO_OUT=hdmi|vga
+ *   4. HDMI, or the board's only output if it has no HDMI
  *
- * The boot window exists because composite can never be autodetected and
- * oldskoolfrank's output is chosen by solder jumpers the firmware cannot
- * see. It is sticky because a window that has to be hit on every boot is
- * a tax on every boot; hitting it once per board is not.
- *
- * video_default sits above autodetect and not below it, which looks
- * wrong until you ask what the detector can actually see. Where the
- * connectors are separate, its verdict is a measurement and outranks any
- * declaration; on oldskoolfrank both connectors hang off the same eight
- * pins, so the verdict is the fleet rule with a probe's authority
- * attached — and a board jumpered for VGA came up on a dark HDMI socket
- * because of it. See board_desc.h.
+ * Nothing is detected. See video_select.c for why, and release.sh for
+ * the two images each package gets.
  */
 #ifndef VIDEO_SELECT_H
 #define VIDEO_SELECT_H
 
 #include "board_desc.h"
-#include "video_detect.h"
 #include "video_mode.h"
 
 /* A place a keypress can come from. Returns the character, or -1 when
@@ -62,7 +49,6 @@ typedef enum {
     VIDEO_CHOICE_BOOT_KEY = 0,
     VIDEO_CHOICE_STICKY,
     VIDEO_CHOICE_COMPILED,
-    VIDEO_CHOICE_AUTO,
     VIDEO_CHOICE_DEFAULT,
 } video_choice_source_t;
 
@@ -79,11 +65,10 @@ typedef struct {
  * roughly a second and a half. Sources that become ready late still
  * count, provided they answer before the window closes.
  *
- * A key pressed here is written to the FRANKID record, so the next boot
- * does not need the window at all. 'A' clears it back to auto.
+ * A key pressed here lasts for this boot only. 'A' takes the build's
+ * own output, which is also what happens when nothing is pressed.
  */
 void video_select_boot_window(const frank_board_desc_t *board,
-                              const video_detect_t *detected,
                               uint32_t window_ms,
                               video_choice_t *out);
 

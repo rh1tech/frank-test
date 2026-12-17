@@ -291,6 +291,7 @@ void dlg_audio(const dlg_ctx_t *c, audio_src_t src) {
             [AUDIO_SRC_PCM5122] = ATTEST_AUDIO_PCM5122,
             [AUDIO_SRC_TLV320_HP]  = ATTEST_AUDIO_TLV320_HP,
             [AUDIO_SRC_TLV320_SPK] = ATTEST_AUDIO_TLV320_SPK,
+            [AUDIO_SRC_I2S_TDA1545A] = ATTEST_AUDIO_I2S_TDA1545A,
         };
         attest_set(subj[src], s_answer);
     }

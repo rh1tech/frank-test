@@ -51,6 +51,17 @@ pico_sdk_init()
 
 add_subdirectory(${FW_ROOT}/drivers/pico_hdmi pico_hdmi)
 add_subdirectory(${FW_ROOT}/core core)
+
+# Which output the image opens. Nothing is detected: release.sh builds an
+# _hdmi and a _vga image of each, and the Video menu or a key held at
+# boot (H, V, C) switches a running board to the other. A board that
+# does not wire the requested output falls back to the one it has.
+set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output the image opens: hdmi or vga")
+set_property(CACHE FRANK_VIDEO_OUT PROPERTY STRINGS hdmi vga)
+if(NOT FRANK_VIDEO_OUT MATCHES "^(hdmi|vga)$")
+    message(FATAL_ERROR "FRANK_VIDEO_OUT must be hdmi or vga, not '${FRANK_VIDEO_OUT}'")
+endif()
+target_compile_definitions(frank_core PRIVATE FRANK_VIDEO_COMPILED="${FRANK_VIDEO_OUT}")
 add_subdirectory(${FW_ROOT}/ui   ui)
 
 add_executable(frank-test

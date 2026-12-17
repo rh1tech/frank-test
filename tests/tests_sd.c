@@ -73,12 +73,26 @@
 #define CMD58   58       /* READ_OCR           */
 #define ACMD41  41       /* SD_SEND_OP_COND    */
 
-/* Only two commands need a real CRC, and only before the card leaves
- * idle: CMD0 and CMD8. After that CRC checking is off in SPI mode, so
- * everything else ships a dummy. */
-#define CRC_CMD0  0x95u
-#define CRC_CMD8  0x87u
-#define CRC_DUMMY 0x01u
+/* Every command carries its real CRC7.
+ *
+ * This used to send real ones only for CMD0 and CMD8, on the reading
+ * that SPI mode turns CRC checking off after that, and a dummy for the
+ * rest. Not every card reads it that way: on a FRANK M2 a card that
+ * DOOM reads perfectly well answered CMD55/ACMD41 with an error, and
+ * drivers/sdblock already sent the real CRCs for exactly those two.
+ * Seven bits per command cost nothing at 250 kHz. */
+static uint8_t sd_crc7(const uint8_t *b, unsigned n) {
+    uint8_t crc = 0;
+    for (unsigned i = 0; i < n; i++) {
+        uint8_t d = b[i];
+        for (int k = 0; k < 8; k++) {
+            crc <<= 1;
+            if (((d & 0x80u) ^ (crc & 0x80u)) != 0) crc ^= 0x09u;
+            d <<= 1;
+        }
+    }
+    return (uint8_t)(((crc & 0x7Fu) << 1) | 1u);
+}
 
 #define R1_IDLE   0x01u
 #define TOKEN_BLK 0xFEu
@@ -125,17 +139,23 @@ static void sd_pins_init(const sd_pins_t *p) {
 }
 
 /* Send a command and return R1. 0xFF means the card never answered. */
-static uint8_t sd_cmd(const sd_pins_t *p, uint8_t cmd, uint32_t arg, uint8_t crc) {
-    sd_xfer(p, (uint8_t)(0x40u | cmd));
-    sd_xfer(p, (uint8_t)(arg >> 24));
-    sd_xfer(p, (uint8_t)(arg >> 16));
-    sd_xfer(p, (uint8_t)(arg >> 8));
-    sd_xfer(p, (uint8_t)arg);
-    sd_xfer(p, crc);
+static uint8_t sd_cmd(const sd_pins_t *p, uint8_t cmd, uint32_t arg) {
+    const uint8_t frame[5] = {
+        (uint8_t)(0x40u | cmd), (uint8_t)(arg >> 24), (uint8_t)(arg >> 16),
+        (uint8_t)(arg >> 8), (uint8_t)arg,
+    };
+    /* One idle byte first. A card wants at least eight clocks between
+     * the end of one exchange and the next command; without them the
+     * CMD55 straight after CMD8's R7 went unanswered, R1=FF, on a card
+     * drivers/sdblock initialises without trouble — and it sends this. */
+    sd_xfer(p, 0xFF);
+    for (unsigned i = 0; i < 5; i++) sd_xfer(p, frame[i]);
+    sd_xfer(p, sd_crc7(frame, 5));
 
-    /* The card may take up to eight bytes to respond, and CMD12 needs a
-     * stuff byte first — which this never sends, so eight is the bound. */
-    for (int i = 0; i < 10; i++) {
+    /* The spec bounds the wait at eight bytes; sdblock allows sixteen
+     * and so does this, because the cost of a slow card is a few more
+     * clocks and the cost of giving up early is a false "no card". */
+    for (int i = 0; i < 16; i++) {
         const uint8_t r = sd_xfer(p, 0xFF);
         if (!(r & 0x80u)) return r;
     }
@@ -143,8 +163,8 @@ static uint8_t sd_cmd(const sd_pins_t *p, uint8_t cmd, uint32_t arg, uint8_t crc
 }
 
 static uint8_t sd_acmd(const sd_pins_t *p, uint8_t cmd, uint32_t arg) {
-    sd_cmd(p, CMD55, 0, CRC_DUMMY);
-    return sd_cmd(p, cmd, arg, CRC_DUMMY);
+    sd_cmd(p, CMD55, 0);
+    return sd_cmd(p, cmd, arg);
 }
 
 /* Wait for a data token and take `len` bytes plus the two CRC bytes. */
@@ -266,7 +286,7 @@ static bool sd_bring_up(const sd_pins_t *p, const char **why) {
      * the board reset has to finish before it will go idle. */
     bool idle = false;
     for (int i = 0; i < 8 && !idle; i++)
-        idle = (sd_cmd(p, CMD0, 0, CRC_CMD0) == R1_IDLE);
+        idle = (sd_cmd(p, CMD0, 0) == R1_IDLE);
 
     if (!idle) {
         sd_deselect(p);
@@ -277,7 +297,7 @@ static bool sd_bring_up(const sd_pins_t *p, const char **why) {
     /* CMD8 separates v2 cards from v1. A v2 card echoes the check
      * pattern back in the last byte of its R7. */
     bool v2 = false;
-    if (sd_cmd(p, CMD8, 0x1AAu, CRC_CMD8) == R1_IDLE) {
+    if (sd_cmd(p, CMD8, 0x1AAu) == R1_IDLE) {
         uint8_t r7[4];
         for (int i = 0; i < 4; i++) r7[i] = sd_xfer(p, 0xFF);
         v2 = (r7[2] == 0x01u && r7[3] == 0xAAu);
@@ -303,8 +323,10 @@ static bool sd_bring_up(const sd_pins_t *p, const char **why) {
     } while (r == R1_IDLE);
 
     if (r) {
+        static char msg[24];
+        snprintf(msg, sizeof(msg), "ACMD41 error R1=%02X", r);
         sd_deselect(p);
-        *why = "ACMD41 error";
+        *why = msg;
         return false;
     }
 
@@ -312,7 +334,7 @@ static bool sd_bring_up(const sd_pins_t *p, const char **why) {
      * matters for the read test, and getting it wrong on a >2 GB card
      * reads the wrong place rather than failing outright. */
     s_card.block_addressed = false;
-    if (v2 && sd_cmd(p, CMD58, 0, CRC_DUMMY) == 0) {
+    if (v2 && sd_cmd(p, CMD58, 0) == 0) {
         uint8_t ocr[4];
         for (int i = 0; i < 4; i++) ocr[i] = sd_xfer(p, 0xFF);
         s_card.block_addressed = (ocr[0] & 0x40u) != 0;
@@ -348,14 +370,14 @@ static ui_test_state_t t_sd(const detect_result_t *d, char *detail,
 
     uint8_t cid[16], csd[16];
 
-    if (sd_cmd(&sp, CMD10, 0, CRC_DUMMY) != 0 || !sd_rx_block(&sp, cid, 16)) {
+    if (sd_cmd(&sp, CMD10, 0) != 0 || !sd_rx_block(&sp, cid, 16)) {
         sd_deselect(&sp);
         snprintf(detail, len, "%s, no CID", s_card.type);
         return TEST_FAIL;
     }
     if (p) p(700, NULL);
 
-    if (sd_cmd(&sp, CMD9, 0, CRC_DUMMY) != 0 || !sd_rx_block(&sp, csd, 16)) {
+    if (sd_cmd(&sp, CMD9, 0) != 0 || !sd_rx_block(&sp, csd, 16)) {
         sd_deselect(&sp);
         snprintf(detail, len, "%s, no CSD", s_card.type);
         return TEST_FAIL;
@@ -439,7 +461,7 @@ static ui_test_state_t t_sd_read(const detect_result_t *d, char *detail,
      * this simple — but the flag is set correctly regardless, because
      * getting it wrong is a silent wrong-place read rather than an
      * error. */
-    if (sd_cmd(&sp, CMD17, 0, CRC_DUMMY) != 0 || !sd_rx_block(&sp, sec, 512)) {
+    if (sd_cmd(&sp, CMD17, 0) != 0 || !sd_rx_block(&sp, sec, 512)) {
         sd_deselect(&sp);
         snprintf(detail, len, "CMD17 failed");
         return TEST_FAIL;
@@ -670,7 +692,7 @@ static ui_test_state_t t_sd_write(const detect_result_t *d, char *detail,
 
     sd_select(&sp);
 
-    if (sd_cmd(&sp, CMD17, arg, CRC_DUMMY) != 0 || !sd_rx_block(&sp, orig, 512)) {
+    if (sd_cmd(&sp, CMD17, arg) != 0 || !sd_rx_block(&sp, orig, 512)) {
         sd_deselect(&sp);
         snprintf(detail, len, "could not read the last sector");
         return TEST_FAIL;
@@ -684,13 +706,13 @@ static ui_test_state_t t_sd_write(const detect_result_t *d, char *detail,
         work[i] = (uint8_t)((i & 1u) ? (WRITE_PATTERN_A ^ (i >> 1))
                                      : (WRITE_PATTERN_B ^ (i >> 1)));
 
-    if (sd_cmd(&sp, CMD24, arg, CRC_DUMMY) != 0 || !sd_tx_block(&sp, work, 512)) {
+    if (sd_cmd(&sp, CMD24, arg) != 0 || !sd_tx_block(&sp, work, 512)) {
         ok = false; why = "card would not take the write";
     }
     if (p) p(500, NULL);
 
     if (ok) {
-        if (sd_cmd(&sp, CMD17, arg, CRC_DUMMY) != 0 || !sd_rx_block(&sp, back, 512)) {
+        if (sd_cmd(&sp, CMD17, arg) != 0 || !sd_rx_block(&sp, back, 512)) {
             ok = false; why = "wrote, but could not read back";
         } else if (memcmp(work, back, 512u) != 0) {
             ok = false; why = "read back different from written";
@@ -700,8 +722,8 @@ static ui_test_state_t t_sd_write(const detect_result_t *d, char *detail,
 
     /* Put it back whatever happened above, and check that it went. */
     bool restored = false;
-    if (sd_cmd(&sp, CMD24, arg, CRC_DUMMY) == 0 && sd_tx_block(&sp, orig, 512)) {
-        if (sd_cmd(&sp, CMD17, arg, CRC_DUMMY) == 0 &&
+    if (sd_cmd(&sp, CMD24, arg) == 0 && sd_tx_block(&sp, orig, 512)) {
+        if (sd_cmd(&sp, CMD17, arg) == 0 &&
             sd_rx_block(&sp, back, 512))
             restored = (memcmp(orig, back, 512u) == 0);
     }

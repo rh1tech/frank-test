@@ -46,8 +46,8 @@ typedef struct {
     /* Console UART */
     int8_t uart_tx, uart_rx;
 
-    /* PS/2 through a TXS0104 level shifter (or bare series resistors on
-     * oldskoolfrank). Order is fixed across the fleet: A1/A2 carry the
+    /* PS/2 through a TXS0104 level shifter (or 1K pull-ups and no shifter
+     * on FRANK Oldskool). Order is fixed across the fleet: A1/A2 carry the
      * keyboard, A3/A4 the mouse. */
     int8_t ps2_kb_clk, ps2_kb_dat;
     int8_t ps2_ms_clk, ps2_ms_dat;
@@ -97,7 +97,7 @@ typedef struct {
      * GPIO reaches: driven low, the part stops; released, it boots. It
      * was `esp_chip_pu`, after the ESP32 on the first FRANK Next, and it
      * was PIN_NC everywhere after that board went - CH_PD and RST go to
-     * buttons on the rest of the fleet, or on oldskoolfrank to nothing at
+     * buttons on the rest of the fleet, or on FRANK Oldskool to nothing at
      * all.
      *
      * frank_zx brings it back, and on an ESP-01 it is RST rather than
@@ -110,7 +110,7 @@ typedef struct {
      * esp_gpio0 and esp_gpio2 are a separate question and the answer is
      * not the same. This said they were PIN_NC on every ESP-01S board
      * too, which was true of the boards looked at when it was written
-     * and is not true of oldskoolfrank: both its strapping pins come
+     * and is not true of FRANK Oldskool: both its strapping pins come
      * back to GP24 and GP23 through 1K, each with a 10K pull-up of its
      * own. Reaching the straps is still not the same as being able to
      * reset the part — without CH_PD or RST there is no way to make it
@@ -127,8 +127,8 @@ typedef struct {
     int8_t esp_uart_tx, esp_uart_rx;
     int8_t esp_reset, esp_gpio0, esp_gpio2;
 
-    /* Gamepads. NES/SNES shift registers share latch+clock; DB9 is the
-     * Atari-style direct-wired variant on oldskoolfrank. */
+    /* Gamepads. NES/SNES shift registers share latch+clock. FRANK
+     * Oldskool carries the same four lines on a DB9. */
     int8_t pad_latch, pad_clk, pad_d1, pad_d2;
 
     /* Tape input, through something used as a squaring comparator: a
@@ -260,7 +260,7 @@ typedef struct {
      * Not the same question as "is the flash on the module", which is
      * what this was first inferred from and is wrong: a PGA2350 carries
      * its own flash too and exposes all 48 GPIOs. FRANK PGA, MegaFRANK
-     * and OldSkoolFRANK all use pins above GP28, so of the socketed
+     * and FRANK Oldskool all use pins above GP28, so of the socketed
      * boards only FRANK is one of these. */
     bool               pico_socket;
 
@@ -276,9 +276,9 @@ typedef struct {
      * "PSRAM answered on a board that declares none" veto has to exempt
      * it for the same reason.
      *
-     * Keying that veto on pico_socket alone is how a real OldSkoolFRANK
+     * Keying that veto on pico_socket alone is how a real Oldskool
      * came to report itself as a FRANK: its module's PSRAM vetoed
-     * oldskoolfrank, frank_pga and every other PGA descriptor, and FRANK
+     * oldskool, frank_pga and every other PGA descriptor, and FRANK
      * — the one board exempt — was the only thing left standing. It then
      * opened HDMI on a board jumpered for VGA.
      *
@@ -289,43 +289,6 @@ typedef struct {
     bool               module_memory;
 
     frank_pins_t       pins;
-
-    /* Which output to bring up when nobody has said otherwise.
-     *
-     * VIDEO_AUTO — the zero, so a descriptor that says nothing gets the
-     * fleet rule — means "HDMI if this board has it, else whatever it
-     * does have". That rule is right for every board whose connectors
-     * are distinguishable, and wrong for oldskoolfrank, where HDMI and
-     * VGA are the same eight pins and which one is live is decided by
-     * three solder jumpers. The detector cannot see a solder jumper, so
-     * on that board its HDMI verdict is not a measurement — it is the
-     * fleet rule wearing a measurement's clothes, and a board that ships
-     * jumpered for VGA came up on a socket with nothing in it.
-     *
-     * Set this only where the board itself knows better than the probe.
-     * It outranks autodetect and is outranked by every deliberate
-     * choice: the boot window, a mode the running firmware asked for
-     * before restarting, and -DFRANK_VIDEO. */
-    frank_video_mode_t video_default;
-
-    /* This board's I2S DAC calls the two halves of the frame the other
-     * way round, so the firmware has to swap them to be believed.
-     *
-     * Not a wiring fact — the netlist was traced end to end and
-     * oldskoolfrank's is conventional: U7's IOL reaches the jack's tip
-     * through U6B and IOR reaches the ring through U6A, and on a TRS
-     * jack tip is left. The difference is the part. The fleet's TDA1387
-     * is I2S, where word select low selects the left channel; the
-     * TDA1545A takes the older simultaneous/EIAJ convention, where it
-     * selects the right. Same bitstream, opposite speakers.
-     *
-     * Applied where the frame is composed rather than by rewriting
-     * i2s_tone()'s packing, which is correct for I2S and was got wrong
-     * once already — see the comment there for how the halves were
-     * established. Swapping the labels at the source keeps that
-     * reasoning true and confines the exception to the board that has
-     * the part. */
-    bool               i2s_lr_swapped;
 
     /* Tier 2 fingerprint: the pins whose passive state distinguishes
      * this board from the others in its MCU class, and nothing more.

@@ -40,6 +40,7 @@ typedef enum {
      * one the operator did not listen to. */
     ATTEST_AUDIO_TLV320_HP,
     ATTEST_AUDIO_TLV320_SPK,
+    ATTEST_AUDIO_I2S_TDA1545A,
     ATTEST_SUBJECT_COUNT
 } attest_subject_t;
 

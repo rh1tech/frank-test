@@ -8,10 +8,12 @@
 #
 # release.sh — build the release UF2s and stamp the version.
 #
-# Six images come out of this:
+# Eight images come out of this:
 #
-#   rp2350a  the test firmware for the 30-GPIO package
-#   rp2350b  the test firmware for the 48-GPIO package
+#   rp2350a_hdmi, rp2350a_vga
+#            the test firmware for the 30-GPIO package
+#   rp2350b_hdmi, rp2350b_vga
+#            the test firmware for the 48-GPIO package
 #   xt8086   the same program again, for a board with no console UART
 #            and its microSD where the rest of the fleet's is not
 #   next     the same program again, for the FRANK Next master and for
@@ -24,9 +26,15 @@
 #            unless the other chip is running this. One image serves the
 #            Core 2, Core 2U and FRANK Next slaves alike.
 #
-# The first five are the same program. Which one a board takes depends
-# only on the silicon in it and on where its console is, and the README
-# has the table.
+# The first seven are the same program. Which one a board takes depends
+# on the silicon in it, on where its console is and on which video
+# socket is in use, and the README has the table.
+#
+# Video is not detected. An image opens the output it was built for and
+# the Video menu switches it, so rp2350a and rp2350b - the packages with
+# boards that wire both - come as an _hdmi and a _vga image each. The
+# others serve boards with one output and are built for it: next and z0
+# for HDMI, xt8086 for VGA.
 #
 # Usage: ./release.sh [VERSION]
 #   VERSION   e.g. "1.00". Prompted with the next minor if omitted.
@@ -90,13 +98,14 @@ SUCCEEDED=(); FAILED=()
 
 build_one() {
     local label="$1" src="$2" builddir="$3" board="$4" target="$5" out="$6"
+    shift 6
 
     echo ""
     echo "────────────────────────────────────────────────────────────"
     echo -e "${CYAN}Building: $out${NC}"
 
     rm -rf "$builddir"
-    if cmake -S "$src" -B "$builddir" -DPICO_BOARD="$board" >/dev/null 2>&1 \
+    if cmake -S "$src" -B "$builddir" -DPICO_BOARD="$board" "$@" >/dev/null 2>&1 \
        && cmake --build "$builddir" -j"$JOBS" >/dev/null 2>&1 \
        && [[ -f "$builddir/${target}.uf2" ]]; then
         cp "$builddir/${target}.uf2" "$RELEASE_DIR/$out"
@@ -108,13 +117,13 @@ build_one() {
     fi
 }
 
-# Six images, and the split is by silicon rather than by board — with
-# three exceptions, which are the third, the fourth and the fifth.
+# Eight images, and the split is by silicon and video socket rather than
+# by board — with three exceptions: xt8086, next and z0.
 #
 # The test firmware is one program: it works out which board it is on at
-# run time, so the only thing a build has to get right is the package.
-# Every RP2350A target takes the same image and every RP2350B target
-# takes the same image. Flashing the wrong one does not misbehave subtly
+# run time, so what a build has to get right is the package and the
+# output to open. Every RP2350A target takes an rp2350a image and every
+# RP2350B target an rp2350b one, _hdmi or _vga by the socket in use. Flashing the wrong one does not misbehave subtly
 # — it hard-faults on the first access to a GPIO the package does not
 # have — so the names say the package, not a board.
 #
@@ -144,16 +153,23 @@ build_one() {
 # One image covers all three — the slave halves of those boards are
 # pin-identical, which is why the program can name its pins in a header
 # rather than detect them.
-build_one "rp2350a" app   app/build-rel-a   frank_a \
-          frank-test           "frank-test_${VERSION_US}_rp2350a.uf2"
-build_one "rp2350b" app   app/build-rel-b   frank_b \
-          frank-test           "frank-test_${VERSION_US}_rp2350b.uf2"
+for out in hdmi vga; do
+    build_one "rp2350a_${out}" app app/build-rel-a-${out} frank_a \
+              frank-test       "frank-test_${VERSION_US}_rp2350a_${out}.uf2" \
+              -DFRANK_VIDEO_OUT=${out}
+    build_one "rp2350b_${out}" app app/build-rel-b-${out} frank_b \
+              frank-test       "frank-test_${VERSION_US}_rp2350b_${out}.uf2" \
+              -DFRANK_VIDEO_OUT=${out}
+done
 build_one "xt8086"  app   app/build-rel-xt  frank_xt8086 \
-          frank-test           "frank-test_${VERSION_US}_xt8086.uf2"
+          frank-test           "frank-test_${VERSION_US}_xt8086.uf2" \
+          -DFRANK_VIDEO_OUT=vga
 build_one "next"    app   app/build-rel-next frank_next \
-          frank-test           "frank-test_${VERSION_US}_next.uf2"
+          frank-test           "frank-test_${VERSION_US}_next.uf2" \
+          -DFRANK_VIDEO_OUT=hdmi
 build_one "z0"      app   app/build-rel-z0  frank_z0 \
-          frank-test           "frank-test_${VERSION_US}_z0.uf2"
+          frank-test           "frank-test_${VERSION_US}_z0.uf2" \
+          -DFRANK_VIDEO_OUT=hdmi
 build_one "slave"   slave slave/build-release frank_core2u_slave \
           frank-core2u-slave   "frank-test_${VERSION_US}_slave.uf2"
 

@@ -4,7 +4,7 @@
 // -----------------------------------------------------
 //
 // Every RP2350B FRANK target whose console is on GP0/GP1: MegaFRANK,
-// Nyx, OldSkoolFRANK, the Core 2 and Core 2U masters, and any
+// Nyx, FRANK Oldskool, the Core 2 and Core 2U masters, and any
 // module-socket board carrying a Pico Plus 2.
 //
 // One header for all of them, because they agree on everything the SDK

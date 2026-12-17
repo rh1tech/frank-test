@@ -396,9 +396,25 @@ static ui_test_state_t t_esp01(const detect_result_t *d, char *detail,
      * to the first command. */
     esp_drain(p.uart);
 
+    /* An empty line first, and AT a second time if the first was refused.
+     *
+     * Handing the pins to the UART can put a glitch on TX, which the
+     * module takes as the start of a line; the AT that follows then
+     * arrives as junk plus "AT" and is answered "ERROR:". That is how a
+     * working ESP-01 on a FRANK M2 reported as absent. The empty line
+     * ends whatever the glitch began, and the retry covers a module
+     * that had a partial line of its own pending. */
+    esp_send(p.uart, "");
+    esp_drain(p.uart);
+
     if (progress) progress(200, "AT");
     esp_send(p.uart, "AT");
     bool answered = esp_collect(p.uart, buf, sizeof buf, ESP_REPLY_MS);
+    if (answered && !strstr(buf, "OK")) {
+        esp_drain(p.uart);
+        esp_send(p.uart, "AT");
+        answered = esp_collect(p.uart, buf, sizeof buf, ESP_REPLY_MS);
+    }
 
     /* Silent, and on a board that can do something about it: reset it
      * and ask once more. See the note at the top for why once. */

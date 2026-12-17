@@ -75,7 +75,7 @@ static ui_menu_item_t board_items[] = {
  * Composite is selectable here and nowhere else, because nothing on any
  * FRANK board can tell you a composite monitor is attached. */
 static ui_menu_item_t video_items[] = {
-    { "Automatic",           0,   true, false, CMD_VIDEO_AUTO },
+    { "Build Default",       0,   true, false, CMD_VIDEO_AUTO },
     { NULL,                  0,   true, false, CMD_NONE },
     { "HDMI",                'H', true, false, CMD_VIDEO_HDMI },
     { "VGA",                 'V', true, false, CMD_VIDEO_VGA },
@@ -92,6 +92,7 @@ static ui_menu_item_t video_items[] = {
 static ui_menu_item_t audio_items[] = {
     { "PWM",                 'P', false, false, CMD_AUDIO_PWM },
     { "TDA (I2S)",           '2', false, false, CMD_AUDIO_I2S },
+    { "TDA1545A (I2S)",      '5', false, false, CMD_AUDIO_I2S_TDA1545A },
     { "TurboSound",          'U', false, false, CMD_AUDIO_TS },
     { "PCM5122",             'M', false, false, CMD_AUDIO_PCM5122 },
     /* The codec's two outputs, listened to one at a time. W has nothing

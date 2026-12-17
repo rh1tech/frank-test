@@ -78,7 +78,7 @@
  *
  * gpio_init() routes a pad to SIO. On GP0 and GP1 that is the console
  * UART, and those two pins are exactly what separates frank_pga from
- * oldskoolfrank — so probing them silently disconnects the UART and
+ * FRANK Oldskool — so probing them silently disconnects the UART and
  * every subsequent printf goes nowhere.
  *
  * That is not a hypothetical: it is how this was found. The detection
@@ -100,7 +100,7 @@
 
 /* Phase A settle. Long enough for the internal pull-up to charge any
  * plausible cable or connector capacitance through a series resistor —
- * oldskoolfrank's PS/2 lines sit behind 1K, and the VGA ladder behind up
+ * FRANK Oldskool's PS/2 lines sit behind 1K, and the VGA ladder behind up
  * to 1K, so this is not a bare-pad time constant. */
 #define SETTLE_US        500
 

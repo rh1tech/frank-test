@@ -10,7 +10,7 @@
 // describes and this cannot.
 //
 // Not for the boards that socket a Pico module (FRANK, FRANK PGA,
-// MegaFRANK, OldSkoolFRANK): those take whatever package is in the
+// MegaFRANK, FRANK Oldskool): those take whatever package is in the
 // socket, so build them for the module that is fitted.
 //
 // Copyright (c) 2026 Mikhail Matveev <xtreme@rh1.tech>

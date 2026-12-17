@@ -38,7 +38,7 @@ typedef enum {
     FRANK_BOARD_MICROFRANK,       /* RP2350A, HDMI only                 */
     FRANK_BOARD_MINIFRANK,        /* RP2350A, HDMI + VGA                */
     FRANK_BOARD_ZEROFRANK,        /* RP2350A, HDMI + PIO-USB            */
-    FRANK_BOARD_OLDSKOOLFRANK,    /* PGA2350, TDA1545A, DB9             */
+    FRANK_BOARD_OLDSKOOL,         /* PGA2350, TDA1545A/1387, NES on DB9 */
     /* Core 2 and Core 2U are one entry.
      *
      * They shared a pin map exactly, and the only electrical difference
@@ -105,7 +105,8 @@ typedef uint64_t frank_caps_t;
 #define CAP_SD                   (1ull <<  2)  /* microSD on SPI               */
 #define CAP_SD_4BIT              (1ull <<  3)  /* SDIO 4-bit wiring (next)     */
 
-/* Video — see video_detect.h. All three drive the same eight GPIOs. */
+/* Video. All three drive the same eight GPIOs; which one an image opens
+ * is chosen when it is built - see video_select.h. */
 #define CAP_VIDEO_HDMI           (1ull <<  4)
 #define CAP_VIDEO_VGA            (1ull <<  5)
 #define CAP_VIDEO_COMPOSITE      (1ull <<  6)
@@ -217,6 +218,25 @@ typedef uint64_t frank_caps_t;
  * clock to watch and no byte to count. Whether a key works is a question
  * a person answers by pressing it, which is what the dialog is for. */
 #define CAP_KBD_MATRIX           (1ull << 35)
+
+/* The I2S DAC may be a TDA1545A rather than the fleet's TDA1387, on the
+ * same three pins - FRANK Oldskool fits one or the other, chosen by JP6,
+ * and the firmware cannot read the jumper.
+ *
+ * It matters because the two parts call the halves of the frame the
+ * other way round. The TDA1387 is I2S, where word select low selects the
+ * left channel; the TDA1545A takes the older simultaneous/EIAJ
+ * convention, where it selects the right. Same bitstream, opposite
+ * speakers - it is a fact about the part, not the wiring: the Oldskool
+ * netlist was traced end to end and is conventional, U7's IOL reaching
+ * the jack's tip through U6B.
+ *
+ * So a board with this bit gets two I2S sources, "TDA (I2S)" for the
+ * TDA1387 and "TDA1545A (I2S)" for the other part, and the operator
+ * tests the one that is fitted. Each labels its passes truthfully for
+ * its own part; the swap is applied where the frame is composed, so
+ * i2s_tone()'s packing stays the I2S-correct one. */
+#define CAP_AUDIO_TDA1545A       (1ull << 36)
 
 /* Any video output at all — convenience mask, not a bit of its own. */
 #define CAP_VIDEO_ANY  (CAP_VIDEO_HDMI | CAP_VIDEO_VGA | CAP_VIDEO_COMPOSITE)

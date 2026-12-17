@@ -188,6 +188,7 @@ report_result_t report_write(const detect_result_t *d,
         { ATTEST_AUDIO_PCM5122, "PCM5122 hat" },
         { ATTEST_AUDIO_TLV320_HP,  "TLV320 phones"  },
         { ATTEST_AUDIO_TLV320_SPK, "TLV320 speaker" },
+        { ATTEST_AUDIO_I2S_TDA1545A, "audio TDA1545A" },
     };
     for (unsigned i = 0; i < sizeof(att) / sizeof(att[0]); i++) {
         const attest_t v = attest_get(att[i].s);

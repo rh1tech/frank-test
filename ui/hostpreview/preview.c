@@ -58,7 +58,7 @@ static const ui_test_row_t rows[] = {
     { ICON_RAM,      "PSRAM",            "8 MB on GP8",            TEST_PASS, 0 },
     { ICON_RAM,      "PSRAM sweep",      "w 12.9  r 30.1 MiB/s",   TEST_PASS, 0 },
     { ICON_DISK,     "microSD",          "29.7 GB  FAT32",         TEST_PASS, 0 },
-    { ICON_DISPLAY,  "Video detect",     "VGA monitor",            TEST_PASS, 0 },
+    { ICON_DISPLAY,  "Video mode",       "VGA",                    TEST_PASS, 0 },
     { ICON_DISPLAY,  "Video output",     "640x480 @ 60",           TEST_PASS, 0 },
     { ICON_SPEAKER,  "Audio I2S",        NULL,                     TEST_RUNNING, 620 },
     { ICON_SPEAKER,  "Audio mux",        "switch S2-2",            TEST_NORUN, 0 },
