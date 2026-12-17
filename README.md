@@ -37,7 +37,7 @@ one meant a dozen nearly identical images, and they drifted apart.
 
 This is one image for all of them. It identifies the board and says how sure it
 is. It gates every test on what that board declares, so a peripheral the board
-does not have reports **n/a** instead of failing. It keeps *could not run*
+does not have is left off the list instead of failing. It keeps *could not run*
 separate from *failed*, because those mean different things to whoever is holding
 the board. And it prints what it measured: clock rates, chip IDs, throughput,
 capacities. Not just a tick.
@@ -64,6 +64,7 @@ page instead of a shrunken copy of the desktop.
 | FRANK Next | RP2350B + RP2350A | Inter-processor link, same as the Core 2's. TLV320 codec, SDIO 4-bit card, ESP8266 on the console UART |
 | Waveshare RP2350-PiZero ("Z0pa") | RP2350B | HDMI on GP32-39, driven from the PIO; optional PCM5122 audio hat |
 | xt8086 | RP2350B + 8086 | The RP2350 is the 8086's whole chipset, so GP0-29 are a CPU bus. VGA on GP30-37, converted to HDMI by an MS9288A; stereo PWM on GP46/GP44; no console UART |
+| FRANK Next rev B | RP2350B + RP2350A | Rev A's master without the ESP8266 or the CH343P. WS2812 on GP43; RV-3032 RTC and a PCF8574 (slave RUN, card detect, USB mux) on I²C, which is also what tells it from FRANK ZX. Its slave moved the link pins and carries an RM2 (CYW43439), so it takes the `nextb_slave` image |
 | FRANK ZX | RP2350B | FRANK Next's peripherals without the link or the RTC, plus a 40-key Spectrum matrix on GP20-33 and an ESP-01 whose reset reaches a GPIO |
 | FRANK Z0 | RP2350B | Pi Zero size. TLV320 codec on I²C GP10/GP11 and I²S GP23-26, speaker and headphone outputs, PIO-USB on GP21/22, 40-pin Pi header |
 
@@ -107,7 +108,8 @@ for it.
 | FRANK Core 2, Core 2U — master | `rp2350b` |
 | FRANK Z0 | `z0` — the same program as `rp2350b`, with the USB keyboard on J7's PIO-USB port, a USB console on J8 and the UART console on Pi header pins 8/10 |
 | FRANK Core 2, Core 2U, FRANK Next — slave | `slave` |
-| FRANK Next — master, FRANK ZX | `next` — the same program as `rp2350b`, with the console moved |
+| FRANK Next rev B — slave | `nextb_slave` — the link arrives bit-reversed on other pins, and the RM2 is on this chip |
+| FRANK Next (rev A and rev B) — master, FRANK ZX | `next` — the same program as `rp2350b`, with the console moved |
 | xt8086 | `xt8086` — the same program as `rp2350b`, with no console at all |
 
 The slave image is a different program: the link peer the master talks to. Flash
@@ -184,8 +186,10 @@ rather than an invented time, for the same reason the report does.
 |---|---|
 | ✓ | Passed, with the measurement next to it |
 | ✗ | Failed. The board has this hardware and it did not work |
-| — | n/a. The board has no such hardware, which is not a defect |
 | ? | Could not run. The result is unknown, which is not the same as bad |
+
+Rows for hardware the board does not have are not shown at all. Until the board
+is identified every row is listed, marked *select a board first*.
 
 The *Manual Steps* panel lists switches and jumpers the firmware cannot reach.
 On a board with an audio mux or a tape jumper it can exercise the software half
@@ -353,7 +357,8 @@ address line.
 | Video output | Frames are being emitted, by counting them |
 | I2C bus scan | Every address from 0x08 to 0x77, and that both lines idle high |
 | Tape switch | Whether the DIP actually connects the tape line to the pin |
-| RTC | A DS3231 that is ticking, not merely acknowledging |
+| RTC | A DS3231 or RV-3032 that is ticking, not merely acknowledging |
+| IO expander | FRANK Next rev B's PCF8574: writes and reads back its four free pins, and reports the SD card detect |
 | Clock accuracy | The system crystal against the RTC's, in ppm |
 | Unit serial | The DS2401 ROM, the only per-unit identity here that is not a guess |
 | GPIO short scan | Adjacent-pin solder bridges |
@@ -415,14 +420,20 @@ A failed restore is reported louder than the original fault, because the card
 then holds something nobody chose. The pattern counts rather than repeating, so a
 stuck bus cannot match it.
 
-### Inter-processor link (Core 2 / Core 2U / FRANK Next)
+### The slave, `Tests` ▸ `Slave...` (`J`)
+
+The second processor's rows are in a window of their own rather than on the main
+screen: they are about a different chip, and the soak alone takes thirty seconds.
+They run when the window opens; `R` runs them again. Burn-in runs them with
+everything else.
 
 | Test | What it proves |
 |---|---|
 | Processor link | Handshake, then bidirectional throughput. Typically around 96 MiB/s duplex |
+| RM2 WiFi | FRANK Next rev B: the slave's CYW43439 loaded its firmware, gave a MAC and scanned. An empty scan still passes |
 | Link soak | Thirty seconds of sweeps, counting errors against passes |
 | Slave reset (FS) | The master can ask the slave to reboot over the wire, and watch it come back |
-| Slave reset (RUN) | The master can hold the slave's RUN pin low, and it stops answering while held |
+| Slave reset (RUN) | The master can hold the slave's RUN low, and it stops answering while held. A GPIO on rev A, the PCF8574's P0 on rev B |
 
 All need the slave image running. The link stack escalates recovery on its own:
 an FS request every second failure, a RUN pulse every fourth where the board has
@@ -438,7 +449,7 @@ is the only thing that reaches a slave in that state.
 
 FRANK Next is the first board to route it. The Core 2 schematic draws GPIO43 to
 the slave's RUN and the net is not in the copper, so that board gets the FS row
-and an n/a. The RUN test probes *while the pin is held low*, which is what makes
+and no RUN row. The RUN test probes *while the pin is held low*, which is what makes
 it able to say so: a slave that keeps answering with its reset asserted is not a
 slow slave, it is a pin that goes nowhere, and the row says `net open` rather
 than failing vaguely.
@@ -810,7 +821,7 @@ a binary cannot disagree with its own filename.
 ./release.sh 1.05
 ```
 
-That puts eight files in `release/`:
+That puts nine files in `release/`:
 
 - `frank-test_1_05_rp2350a_hdmi.uf2` and `frank-test_1_05_rp2350a_vga.uf2`, the
   test firmware for the 30-GPIO package
@@ -822,6 +833,8 @@ That puts eight files in `release/`:
 - `frank-test_1_05_z0.uf2`, the same program again with the USB keyboard on the
   PIO-USB port and its consoles on J8 and the Pi header, for FRANK Z0, on HDMI
 - `frank-test_1_05_slave.uf2`, the link peer for Core 2, Core 2U and FRANK Next
+- `frank-test_1_05_nextb_slave.uf2`, the link peer for FRANK Next rev B, with its
+  RM2 test
 
 The first seven are one program that works out which board it is on at run time,
 so the split is by silicon and video socket rather than by board — the table

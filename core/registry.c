@@ -30,33 +30,33 @@ extern const unsigned     frank_tests_esp_len;
 extern const frank_test_t frank_tests_usb[];
 extern const unsigned     frank_tests_usb_len;
 
-/* Flattened once at first use. */
-static frank_test_t all[40];
-static unsigned     all_len;
+/* Flattened once at first use: the main suites in one list, the slave's
+ * in another. */
+static frank_test_t main_tests[40], slave_tests[16];
+static unsigned     main_len, slave_len;
+
+static void add(frank_test_t *dst, unsigned *len, unsigned cap,
+                const frank_test_t *src, unsigned n) {
+    for (unsigned i = 0; i < n && *len < cap; i++) dst[(*len)++] = src[i];
+}
 
 static void gather(void) {
-    if (all_len) return;
+    if (main_len) return;
 
-    for (unsigned i = 0; i < frank_tests_memory_len && all_len < 40; i++)
-        all[all_len++] = frank_tests_memory[i];
-    for (unsigned i = 0; i < frank_tests_board_len && all_len < 40; i++)
-        all[all_len++] = frank_tests_board[i];
-    for (unsigned i = 0; i < frank_tests_psram_spi_len && all_len < 40; i++)
-        all[all_len++] = frank_tests_psram_spi[i];
-    for (unsigned i = 0; i < frank_tests_sd_len && all_len < 40; i++)
-        all[all_len++] = frank_tests_sd[i];
-    for (unsigned i = 0; i < frank_tests_esp_len && all_len < 40; i++)
-        all[all_len++] = frank_tests_esp[i];
-    for (unsigned i = 0; i < frank_tests_usb_len && all_len < 40; i++)
-        all[all_len++] = frank_tests_usb[i];
-    for (unsigned i = 0; i < frank_tests_link_len && all_len < 40; i++)
-        all[all_len++] = frank_tests_link[i];
+    add(main_tests, &main_len, 40, frank_tests_memory,    frank_tests_memory_len);
+    add(main_tests, &main_len, 40, frank_tests_board,     frank_tests_board_len);
+    add(main_tests, &main_len, 40, frank_tests_psram_spi, frank_tests_psram_spi_len);
+    add(main_tests, &main_len, 40, frank_tests_sd,        frank_tests_sd_len);
+    add(main_tests, &main_len, 40, frank_tests_esp,       frank_tests_esp_len);
+    add(main_tests, &main_len, 40, frank_tests_usb,       frank_tests_usb_len);
+    add(slave_tests, &slave_len, 16, frank_tests_link,    frank_tests_link_len);
 }
 
 const frank_test_t frank_tests[] = { { 0 } };   /* unused; see gather() */
 const unsigned     frank_tests_len = 0;
 
-void registry_prepare(registry_results_t *r, const detect_result_t *d) {
+void registry_prepare(registry_results_t *r, const detect_result_t *d,
+                      registry_group_t group) {
     gather();
     memset(r, 0, sizeof(*r));
 
@@ -79,47 +79,48 @@ void registry_prepare(registry_results_t *r, const detect_result_t *d) {
      * worse than an empty one. */
     const bool identified = d->board && d->board->id != FRANK_BOARD_UNKNOWN;
 
-    for (unsigned i = 0; i < all_len; i++) {
-        const frank_test_t *t = &all[i];
+    /* The two lists, in order: main first, so REG_ALL reads as the main
+     * screen with the slave's rows after it. */
+    const struct { const frank_test_t *t; unsigned n; } src[2] = {
+        { group == REG_SLAVE ? NULL : main_tests, group == REG_SLAVE ? 0 : main_len },
+        { group == REG_MAIN  ? NULL : slave_tests, group == REG_MAIN ? 0 : slave_len },
+    };
 
-        r->detail[i][0] = '\0';
-        r->rows[i].icon   = t->icon;
-        r->rows[i].name   = t->name;
-        r->rows[i].detail = r->detail[i];
+    unsigned n = 0;
+    for (unsigned s = 0; s < 2; s++) {
+        for (unsigned j = 0; j < src[s].n && n < 40; j++) {
+            const frank_test_t *t = &src[s].t[j];
 
-        /* The gate. A board that lacks the hardware gets n/a *before*
-         * anything runs, so the list is complete and honest from the
-         * first frame rather than filling in as tests are skipped. */
-        const bool lacks_all = t->requires &&
-                               (caps & t->requires) != t->requires;
-        const bool lacks_any = t->requires_any &&
-                               (caps & t->requires_any) == 0;
+            /* The gate. A board that lacks the hardware gets no row at
+             * all - before anything runs, so the list is complete and
+             * honest from the first frame. That is a claim about the
+             * hardware and can only be made when the board is known: on
+             * the fallback descriptor the capability mask is the
+             * fleet-wide minimum, so a missing bit means "we never found
+             * out", and the row stays. Getting that wrong once told the
+             * operator a Core 2 had no inter-processor link. */
+            const bool lacks_all = t->requires &&
+                                   (caps & t->requires) != t->requires;
+            const bool lacks_any = t->requires_any &&
+                                   (caps & t->requires_any) == 0;
+            if (identified && (lacks_all || lacks_any)) continue;
 
-        if (!identified) {
-            r->rows[i].state = TEST_NORUN;
-            snprintf(r->detail[i], TEST_DETAIL_LEN, "select a board first");
-        } else if (lacks_all || lacks_any) {
-            /* "not fitted" is a claim about the hardware. It can only be
-             * made when the board is known — on the fallback descriptor
-             * the capability mask is the fleet-wide minimum, so a missing
-             * bit means "we never found out", which is a different answer
-             * and a different colour.
-             *
-             * Getting this wrong told the operator a Core 2 had no
-             * inter-processor link, on a board whose defining feature is
-             * an inter-processor link. */
-            if (identified) {
-                r->rows[i].state = TEST_NA;
-                snprintf(r->detail[i], TEST_DETAIL_LEN, "not fitted");
+            r->test[n]        = t;
+            r->detail[n][0]   = '\0';
+            r->rows[n].icon   = t->icon;
+            r->rows[n].name   = t->name;
+            r->rows[n].detail = r->detail[n];
+
+            if (!identified) {
+                r->rows[n].state = TEST_NORUN;
+                snprintf(r->detail[n], TEST_DETAIL_LEN, "select a board first");
             } else {
-                r->rows[i].state = TEST_NORUN;
-                snprintf(r->detail[i], TEST_DETAIL_LEN, "board not identified");
+                r->rows[n].state = TEST_PENDING;
             }
-        } else {
-            r->rows[i].state = TEST_PENDING;
+            n++;
         }
     }
-    r->count = all_len;
+    r->count = n;
     registry_tally(r);
 }
 
@@ -128,9 +129,8 @@ void registry_run_one(registry_results_t *r, unsigned i,
     gather();
     if (i >= r->count) return;
 
-    const frank_test_t *t = &all[i];
-
-    if (r->rows[i].state == TEST_NA) return;   /* decided in prepare */
+    const frank_test_t *t = r->test[i];
+    if (!t || r->rows[i].state == TEST_NA) return;
 
     r->rows[i].state    = TEST_RUNNING;
     r->rows[i].progress = 0;

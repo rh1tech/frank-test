@@ -31,6 +31,9 @@
 #include "link_proto.h"
 #include "link_session.h"
 #include "mem_test.h"
+#if defined(FRANK_NEXT_B_SLAVE)
+#include "rf_rm2.h"
+#endif
 
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
@@ -100,6 +103,9 @@ static uint8_t g_bulk_rx[LINK_BULK_BYTES] LINK_BULK_ALIGN;
 
 static link_node_info_t  g_info;
 static link_mem_result_t g_mem;
+#if defined(FRANK_NEXT_B_SLAVE)
+static link_rf_result_t  g_rf;
+#endif
 
 static void collect_identity(void) {
     uint32_t jedec = 0;
@@ -160,7 +166,9 @@ int main(void) {
     printf("\nFRANK Core 2U slave firmware v%s\n", FIRMWARE_VERSION);
     printf("sys_clk %u MHz\n", (unsigned)(clock_get_hz(clk_sys) / 1000000u));
 
+#ifdef S_LED_PIN
     heartbeat_init_gpio(S_LED_PIN);
+#endif
     heartbeat_set(HB_BOOT);
 
     collect_identity();
@@ -181,17 +189,32 @@ int main(void) {
            (unsigned)g_mem.psram_write_kbps, (unsigned)g_mem.psram_read_kbps,
            (unsigned)g_mem.psram_bit_errors);
 
+#if defined(FRANK_NEXT_B_SLAVE)
+    /* Before the link and the watchdog: the scan takes a few seconds,
+     * and the master keeps asking until the slave answers. */
+    rf_rm2_run(&g_rf);
+    g_session.rf = &g_rf;
+#endif
+
     /* Link up. The slave transmits on bus B and receives on bus A —
      * the mirror image of the master's assignment. */
-    link_init(&g_link, LINK_PIO,
-              S_LINK_B_DATA_BASE,   /* we transmit on bus B */
-              S_LINK_A_DATA_BASE,   /* we receive on bus A  */
-              S_LINK_DB_OUT, S_LINK_DB_IN,
-              S_LINK_FS, false /* master drives FS */);
+    link_init_ex(&g_link, LINK_PIO,
+                 S_LINK_B_DATA_BASE, S_LINK_B_CLK, S_LINK_B_VALID, /* we transmit on bus B */
+                 S_LINK_A_DATA_BASE, S_LINK_A_CLK, S_LINK_A_VALID, /* we receive on bus A  */
+                 S_LINK_DB_OUT, S_LINK_DB_IN,
+                 S_LINK_FS, false /* master drives FS */,
+                 S_LINK_BIT_REVERSED);
 
     /* Same seed as the master, so each side can verify what it receives
-     * against a locally generated copy. */
+     * against a locally generated copy.
+     *
+     * Kept bit-reversed where the wire reverses every byte: then what
+     * this side sends arrives as the master's pattern, and what the
+     * master sends arrives here equal to this buffer, so every
+     * comparison on either side holds without touching a byte in
+     * flight. */
     link_bulk_pattern(g_bulk_tx, LINK_BULK_BYTES, 0x12345678u);
+    if (S_LINK_BIT_REVERSED) link_bit_reverse(g_bulk_tx, LINK_BULK_BYTES);
 
     g_session.link    = &g_link;
     g_session.ctrl_tx = g_ctrl_tx;

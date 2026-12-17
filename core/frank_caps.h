@@ -65,6 +65,8 @@ typedef enum {
     FRANK_BOARD_ZX,               /* RP2350B + 40-key matrix + ESP-01   */
     /* Last for the same reason. */
     FRANK_BOARD_Z0,               /* RP2350B, TLV320, PIO-USB, Pi header*/
+    /* Last for the same reason. */
+    FRANK_BOARD_NEXT_B,           /* FRANK Next rev B master, no ESP    */
 
     FRANK_BOARD_COUNT
 } frank_board_id_t;
@@ -237,6 +239,17 @@ typedef uint64_t frank_caps_t;
  * its own part; the swap is applied where the frame is composed, so
  * i2s_tone()'s packing stays the I2S-correct one. */
 #define CAP_AUDIO_TDA1545A       (1ull << 36)
+
+/* FRANK Next rev B's I2C parts: an RV-3032 RTC at 0x51 and a PCF8574 at
+ * 0x20, which holds the slave's RUN, the SD card detect and the USB mux.
+ * Neither has a test yet. Declared so that detection can use them: a
+ * part that answers is evidence for the boards that have it. */
+#define CAP_RTC_RV3032           (1ull << 37)
+#define CAP_IO_PCF8574           (1ull << 38)
+
+/* A Raspberry Pi RM2 (CYW43439) on the slave, which only the slave can
+ * reach. The master asks over the link - LINK_OP_RF. */
+#define CAP_RF_RM2               (1ull << 39)
 
 /* Any video output at all — convenience mask, not a bit of its own. */
 #define CAP_VIDEO_ANY  (CAP_VIDEO_HDMI | CAP_VIDEO_VGA | CAP_VIDEO_COMPOSITE)

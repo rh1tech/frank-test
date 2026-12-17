@@ -196,6 +196,21 @@ static const pinsig_entry_t sig_oldskool[] = {
     { 47, PINSIG_HIGH },                       /* PSRAM CS, R43 10K      */
 };
 
+/* FRANK Next rev B, from the frank_next2 netlist. The SD lines and the
+ * PSRAM select are rev A's, and so are their pull-ups. What separates
+ * the two is GP43 and GP45, each of which lost its pull-up: GP43 was the
+ * slave's RUN (10K) and is the WS2812's data in through 330R, and GP45
+ * was the ESP mux's 1Y1 (10K) and goes to J10 through 330R alone. */
+static const pinsig_entry_t sig_next_b[] = {
+    { 0, PINSIG_HIGH  },                       /* SD CMD, 10K            */
+    { 1, PINSIG_FLOAT },                       /* SD CLK                 */
+    { 4, PINSIG_HIGH  }, { 5, PINSIG_HIGH  },
+    { 6, PINSIG_HIGH  }, { 7, PINSIG_HIGH  },  /* SD DAT0-2, CD/DAT3, 10K*/
+    { 43, PINSIG_FLOAT },                      /* WS2812 DIN, 330R       */
+    { 45, PINSIG_FLOAT },                      /* J10 RX, 330R           */
+    { 47, PINSIG_HIGH },                       /* PSRAM CE, 2K2          */
+};
+
 static const pinsig_entry_t sig_core2_master[] = {
     { 47, PINSIG_HIGH },                       /* PSRAM CE, 10K          */
     { 43, PINSIG_HIGH },                       /* R3 10K — the famously  */
@@ -426,7 +441,8 @@ static const pinsig_entry_t sig_z0[] = {
     .host_clk = NC, .host_reset = NC, .host_ready = NC, \
     .link_a_data = NC, .link_b_data = NC, \
     .link_fs = NC, .link_db_out = NC, .link_db_in = NC, \
-    .link_run = NC
+    .link_run = NC, \
+    .xp_slave_run = NC, .xp_sd_cd = NC, .xp_usb_hub = NC
 
 /* PINS_NONE sets every pin to NC and each board then overrides the ones
  * it uses. That is the point of the idiom, so silence the warning that
@@ -775,6 +791,57 @@ const frank_board_desc_t frank_board_table[] = {
                    "can only pass with UART_SEL on the RP side. S7 "
                    "selects the master's USB between the hub and the "
                    "second port.",
+},
+
+/* ---------------------------------------------------------------- */
+/* FRANK Next rev B (2.xx), the master. murmulator hardware/frank_next2.
+ *
+ * Rev A's master with three things taken away and two put on I2C. The
+ * ESP8266 and the CH343P are gone, so GP45/GP46 are plain J10. GP43,
+ * rev A's wire to the slave's RUN, drives LD2, a WS2812, and the slave's
+ * RUN is the PCF8574's P0 instead (U12, 0x20, which also has the card
+ * detect). The DS3231 became an RV-3032 (U22, 0x51), which has its own
+ * RTC row. The PCF8574 has one too, and the slave reset row drives RUN
+ * through it (xp_slave_run) rather than a GPIO. The slave carries an RM2,
+ * reported over the link. And the slave's side of the link moved, so it
+ * takes its own image, nextb_slave.
+ *
+ * The link is rev A's on this side, pin for pin. */
+{
+    .id = FRANK_BOARD_NEXT_B, .name = "FRANK Next rev B", .slug = "nextb",
+    .mcu = FRANK_MCU_RP2350B, .role = FRANK_ROLE_MASTER,
+    .caps = CAP_VIDEO_HDMI
+          | CAP_AUDIO_I2S | CAP_AUDIO_CODEC_I2C
+          | CAP_SD | CAP_SD_4BIT | CAP_PSRAM_QMI
+          | CAP_I2C | CAP_RTC_RV3032 | CAP_IO_PCF8574
+          | CAP_TAPE_IN | CAP_LINK | CAP_LINK_RUN | CAP_RF_RM2
+          | CAP_USB_DEVICE | CAP_USB_HOST | CAP_USB_HUB | CAP_USB_MUX
+          | CAP_LED_WS2812,
+    .pins = { PINS_NONE,
+              .uart_tx = 46, .uart_rx = 45,           /* J10, 330R each */
+              .sd_cmd = 0, .sd_clk = 1, .sd_dat0 = 4,
+              .sd_dat1 = 5, .sd_dat2 = 6, .sd_cs = 7,
+              .i2s_clk_base = 9, .i2s_data = 11, .i2s_mclk = 8,
+              .video_base = 12, .psram_cs = 47,
+              .i2c_sda = 2, .i2c_scl = 3,
+              .tape_in = 44,
+              .led_ws2812 = 43,
+              .link_a_data = 20, .link_b_data = 30,
+              .link_fs = 40, .link_db_out = 41, .link_db_in = 42,
+              /* U12 P0 through R56 1K onto RUN; P1 the socket's CD;
+               * P3 sets the USB mux latch to the hub, which a USB host
+               * image does once at boot. P2 (to USB-C) is never driven. */
+              .xp_slave_run = 0, .xp_sd_cd = 1, .xp_usb_hub = 3 },
+    SIG(sig_next_b),
+    .flash_bytes = 16u * 1024u * 1024u,
+    .psram_bytes = 8u * 1024u * 1024u,
+    .manual_note = "Rev B: no ESP. Flash the slave with nextb_slave - the "
+                   "rev A slave image cannot talk to it. The slave's RUN, "
+                   "the SD card detect and the USB mux are on the PCF8574 "
+                   "(0x20). The master's USB goes to the hub or the USB-C "
+                   "socket by a latch set from BOOT at RUN; the keyboard "
+                   "image sets it to the hub at boot (P3). The RM2 is the "
+                   "slave's and reports through the link.",
 },
 
 /* ---------------------------------------------------------------- */

@@ -108,6 +108,10 @@ static ui_menu_item_t tests_items[] = {
     { "Run Selected",        'E', true,  false, CMD_RUN_SELECTED },
     { "Burn-in...",          0,   true,  false, CMD_BURNIN },
     { NULL,                  0,   true,  false, CMD_NONE },
+    /* The second processor's rows: the link, its soak and resets, and
+     * what the slave reports about its own hardware. J because S is the
+     * board picker and every other letter of "slave" is taken. */
+    { "Slave...",            'J', false, false, CMD_SLAVE },
     { "NES Gamepad(s)...",   'G', false, false, CMD_NESPAD },
     /* K, not P: bare letters are resolved by scanning the menus in
      * order, Audio comes before Tests, and Audio's PWM item already has

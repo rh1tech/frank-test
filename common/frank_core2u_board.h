@@ -26,6 +26,13 @@
 #ifndef FRANK_CORE2U_BOARD_H
 #define FRANK_CORE2U_BOARD_H
 
+/* The board header first. The slave's pins below depend on
+ * FRANK_NEXT_B_SLAVE, which only the board header defines, and slave
+ * main.c includes this before any SDK header - so without this the rev B
+ * build came up with rev A's link pins and its own RM2, and never took
+ * the master's doorbell. */
+#include "pico.h"
+
 /* =====================================================================
  * Inter-processor link
  *
@@ -72,6 +79,24 @@
 #define M_LINK_SLAVE_RUN     43   /* pull-up only — not connected, see above */
 
 /* ---- Slave side (RP2350 / U6) ---- */
+#if defined(FRANK_NEXT_B_SLAVE)
+/* FRANK Next rev B's slave (U2). The master's side is unchanged; this
+ * one is not. Each bus's data pins run D0..D7 downwards, so bytes cross
+ * bit-reversed, and the clock and VALID sit below the data rather than
+ * above it. link_init_ex() takes both. */
+#define S_LINK_A_DATA_BASE   16   /* GPIO16..23 = D7..D0, master -> slave */
+#define S_LINK_A_CLK         15
+#define S_LINK_A_VALID       14
+
+#define S_LINK_B_DATA_BASE    6   /* GPIO6..13 = D7..D0, slave -> master  */
+#define S_LINK_B_CLK          4
+#define S_LINK_B_VALID        5
+
+#define S_LINK_FS             3   /* in  */
+#define S_LINK_DB_IN          2   /* DB_MS, in  */
+#define S_LINK_DB_OUT         1   /* DB_SM, out */
+#define S_LINK_BIT_REVERSED   1
+#else
 #define S_LINK_A_DATA_BASE    1   /* GPIO1..8, master -> slave (RX) */
 #define S_LINK_A_CLK          9
 #define S_LINK_A_VALID       10
@@ -83,6 +108,8 @@
 #define S_LINK_FS            21   /* in  */
 #define S_LINK_DB_IN         22   /* DB_MS, in  */
 #define S_LINK_DB_OUT        23   /* DB_SM, out */
+#define S_LINK_BIT_REVERSED   0
+#endif
 
 /* =====================================================================
  * Master peripherals
@@ -130,8 +157,11 @@
 /* 8 MB PSRAM (U5 ESP-PSRAM64H) chip select */
 #define S_PSRAM_CS_PIN        0
 
-/* Blue status LED (LD2) via 1K R19 — active high */
+/* Blue status LED (LD2) via 1K R19 — active high. None on rev B's slave,
+ * whose GP26 is the RM2's chip select. */
+#if !defined(FRANK_NEXT_B_SLAVE)
 #define S_LED_PIN            26
+#endif
 
 /* Debug UART header J4: pin1 = GPIO24 (TX), pin2 = GND, pin3 = GPIO25 (RX) */
 #define S_UART_ID            uart1

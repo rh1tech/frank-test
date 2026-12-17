@@ -255,6 +255,8 @@ static void tier1_probes(detect_result_t *r,
                     r->i2c_addr[r->i2c_addr_n++] = a;
                 if (a == 0x68u) r->i2c_ds3231 = true;
                 if (a == 0x18u) r->i2c_tlv320 = true;
+                if (a == 0x51u) r->i2c_rv3032 = true;
+                if (a == 0x20u) r->i2c_pcf8574 = true;
             }
             i2c_bb_release(sda, scl);
 
@@ -370,6 +372,11 @@ static bool tier1_consistent(const detect_result_t *r,
      * false positive is what exposed this. */
     if (r->i2c_ds3231 && !(d->caps & CAP_RTC_DS3231))      return false;
     if (r->i2c_tlv320 && !(d->caps & CAP_AUDIO_CODEC_I2C)) return false;
+    /* FRANK Next rev B's two, and the only evidence that separates it
+     * from FRANK ZX: every pin either signature reads agrees, and ZX's
+     * longer one won the tie on the first board soldered. */
+    if (r->i2c_rv3032  && !(d->caps & CAP_RTC_RV3032))     return false;
+    if (r->i2c_pcf8574 && !(d->caps & CAP_IO_PCF8574))     return false;
 
     /* A DS2401 that answered proves the board has one. A DS2401 that did
      * not answer proves nothing — the part is a DNP option on some
@@ -626,8 +633,9 @@ void detect_report(const detect_result_t *r) {
     else
         printf("  psram      none responded\n");
 
-    printf("  i2c        DS3231:%s  TLV320:%s\n",
-           r->i2c_ds3231 ? "yes" : "no", r->i2c_tlv320 ? "yes" : "no");
+    printf("  i2c        DS3231:%s  TLV320:%s  RV-3032:%s  PCF8574:%s\n",
+           r->i2c_ds3231 ? "yes" : "no", r->i2c_tlv320 ? "yes" : "no",
+           r->i2c_rv3032 ? "yes" : "no", r->i2c_pcf8574 ? "yes" : "no");
 
     if (r->i2c_addr_n) {
         printf("  i2c bus    ");

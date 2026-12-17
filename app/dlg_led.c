@@ -39,23 +39,16 @@
  * colours ever did.
  *
  *
- * THE WS2812 IS BIT-BANGED
+ * THE WS2812 IS DRIVEN FROM A PIO, BORROWED
  *
- * It wants one PIO state machine and there is not one going spare: pio0
- * carries the inter-processor link, pio1 the I2S and PS/2, pio2 the
- * gamepad reader and the composite encoder. Claiming one here would mean
- * taking it from something that is also a test.
- *
- * So the waveform is made by hand, with interrupts off for the 30
- * microseconds a 24-bit frame takes. That is safe here specifically
- * because the video scanout lives on core 1 and its interrupt is core
- * 1's — masking core 0 cannot starve it. On a single-core arrangement
- * this would tear the picture, and would not be worth doing.
- *
- * Timings are the WS2812B datasheet's, which are looser than the part
- * number suggests: a zero is 0.4 us high then 0.85 low, a one is 0.8
- * then 0.45, and anything past 50 us low latches the frame. At 252 MHz a
- * cycle counter is precise enough and needs no calibration.
+ * It used to be bit-banged, on the reading that no state machine was
+ * going spare. That reading was wrong - every PIO has four, and the link
+ * uses two of pio0's - and the bit-banging never worked on FRANK Next
+ * rev B: its LED sat at full white whatever was sent, through two rounds
+ * of timing fixes, and came up in colour the moment common/ws2812.pio
+ * drove the same pin. So the dialog claims a state machine on any PIO
+ * that has one free and whose GPIO window reaches the pin, loads the
+ * program, and gives both back when it closes.
  */
 
 #include "dlgs.h"
@@ -67,10 +60,11 @@
 #include "ui_textpage.h"
 #include "ui_window.h"
 
-#include "hardware/clocks.h"
 #include "hardware/gpio.h"
-#include "hardware/sync.h"
+#include "hardware/pio.h"
 #include "pico/stdlib.h"
+
+#include "ws2812.pio.h"
 
 #include <stdio.h>
 
@@ -83,27 +77,37 @@ static int s_stop_x, s_stop_y, s_stop_w, s_stop_h;
 /* WS2812                                                              */
 /* ------------------------------------------------------------------ */
 
-/* Busy-wait in system clock cycles. sleep_us() cannot express 400 ns and
- * would not be accurate at that scale anyway. */
-static inline void __not_in_flash_func(spin_ns)(uint32_t ns, uint32_t hz) {
-    const uint32_t cycles = (uint32_t)(((uint64_t)ns * hz) / 1000000000u);
-    for (volatile uint32_t i = 0; i < cycles / 3u; i++) tight_loop_contents();
+static PIO  s_ws_pio;
+static uint s_ws_sm, s_ws_off;
+
+/* Claim a state machine and load the program. False when no PIO has
+ * both a free state machine and room, with a window that reaches pin. */
+static bool ws2812_open(unsigned pin) {
+    if (!pio_claim_free_sm_and_add_program_for_gpio_range(
+            &ws2812_program, &s_ws_pio, &s_ws_sm, &s_ws_off, pin, 1, true))
+        return false;
+    ws2812_program_init(s_ws_pio, s_ws_sm, s_ws_off, pin);
+    return true;
 }
 
-static void __not_in_flash_func(ws2812_send)(unsigned pin, uint32_t grb,
-                                             uint32_t hz) {
-    const uint32_t irq = save_and_disable_interrupts();
+static void ws2812_send(uint32_t grb) {
+    pio_sm_put_blocking(s_ws_pio, s_ws_sm, grb << 8u);
+}
 
-    for (int b = 23; b >= 0; b--) {
-        const bool one = (grb >> b) & 1u;
-        gpio_put(pin, 1);
-        spin_ns(one ? 800u : 400u, hz);
-        gpio_put(pin, 0);
-        spin_ns(one ? 450u : 850u, hz);
-    }
+/* Let the last frame out and latch, then hand everything back. */
+static void ws2812_close(void) {
+    while (!pio_sm_is_tx_fifo_empty(s_ws_pio, s_ws_sm)) tight_loop_contents();
+    sleep_us(100);
+    pio_sm_set_enabled(s_ws_pio, s_ws_sm, false);
+    pio_remove_program_and_unclaim_sm(&ws2812_program, s_ws_pio, s_ws_sm, s_ws_off);
+}
 
-    restore_interrupts(irq);
-    sleep_us(60);                 /* latch */
+void led_ws2812_off(const detect_result_t *d) {
+    if (!d || !d->board || !(d->board->caps & CAP_LED_WS2812)) return;
+    if (d->board->pins.led_ws2812 == PIN_NC) return;
+    if (!ws2812_open((unsigned)d->board->pins.led_ws2812)) return;
+    ws2812_send(0u);
+    ws2812_close();
 }
 
 /* ------------------------------------------------------------------ */
@@ -257,18 +261,14 @@ void dlg_led(const dlg_ctx_t *c) {
     const bool have_plain = (d->board->caps & CAP_LED_PLAIN) &&
                             p->led_plain != PIN_NC;
     const bool have_rgb   = (d->board->caps & CAP_LED_WS2812) &&
-                            p->led_ws2812 != PIN_NC;
-
-    const uint32_t hz = clock_get_hz(clk_sys);
+                            p->led_ws2812 != PIN_NC &&
+                            ws2812_open((unsigned)p->led_ws2812);
+    if ((d->board->caps & CAP_LED_WS2812) && p->led_ws2812 != PIN_NC && !have_rgb)
+        printf("[led] WS2812 on GP%d: no PIO state machine free\n", p->led_ws2812);
 
     if (have_plain) {
         gpio_init((uint)p->led_plain);
         gpio_set_dir((uint)p->led_plain, GPIO_OUT);
-    }
-    if (have_rgb) {
-        gpio_init((uint)p->led_ws2812);
-        gpio_set_dir((uint)p->led_ws2812, GPIO_OUT);
-        gpio_put((uint)p->led_ws2812, 0);
     }
 
     ui_input_task();
@@ -320,7 +320,7 @@ void dlg_led(const dlg_ctx_t *c) {
                     else          { blinks = 0; }      /* nothing else to do */
                 }
             } else {
-                ws2812_send((uint)p->led_ws2812, hue_grb(hue, level), hz);
+                ws2812_send(hue_grb(hue, level));
 
                 /* 16 a step at 20 ms is a touch over a second and a half
                  * each way, which reads as a fade rather than a ramp. */
@@ -353,7 +353,7 @@ void dlg_led(const dlg_ctx_t *c) {
      * whose LED is on because a dialog closed at the wrong moment is a
      * small lie about its state. */
     if (have_plain) gpio_put((uint)p->led_plain, 0);
-    if (have_rgb)   ws2812_send((uint)p->led_ws2812, 0u, hz);
+    if (have_rgb) { ws2812_send(0u); ws2812_close(); }
 
     ui_textpage_modal_clear();
 }

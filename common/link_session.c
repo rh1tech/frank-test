@@ -260,6 +260,9 @@ static bool slave_take_ctrl(link_session_t *s) {
     link_db_wait(s->link, false, LINK_HANDSHAKE_TIMEOUT_US);
     link_db_set(s->link, false);
 
+    /* The frame crossed the wire bit-reversed on rev B's slave; put it
+     * right before anything reads it. */
+    if (s->link->bit_reversed) link_bit_reverse(s->ctrl_rx, LINK_CTRL_BYTES);
     return ok && link_frame_check(s->ctrl_rx);
 }
 
@@ -269,6 +272,7 @@ static bool slave_put_ctrl(link_session_t *s, uint16_t op,
                            uint32_t arg0, uint32_t arg1,
                            const void *payload, uint32_t payload_len) {
     link_frame_build(s->ctrl_tx, op, ++s->seq, arg0, arg1, payload, payload_len);
+    if (s->link->bit_reversed) link_bit_reverse(s->ctrl_tx, LINK_CTRL_BYTES);
 
     if (!link_db_wait(s->link, true, LINK_HANDSHAKE_TIMEOUT_US)) return false;
 
@@ -306,6 +310,14 @@ uint16_t link_s_serve(link_session_t *s, uint32_t timeout_us,
     case LINK_OP_PING:
         slave_put_ctrl(s, LINK_OP_PONG, h->arg0, 0, NULL, 0);
         break;
+
+    case LINK_OP_RF: {
+        link_rf_result_t none;
+        memset(&none, 0, sizeof(none));
+        const link_rf_result_t *rf = s->rf ? s->rf : &none;
+        slave_put_ctrl(s, LINK_OP_RF_ACK, 0, 0, rf, sizeof(*rf));
+        break;
+    }
 
     case LINK_OP_RATE: {
         /* arg0 is the divider in 8.8 fixed point. Only bulk traffic is

@@ -172,6 +172,8 @@ build_one "z0"      app   app/build-rel-z0  frank_z0 \
           -DFRANK_VIDEO_OUT=hdmi
 build_one "slave"   slave slave/build-release frank_core2u_slave \
           frank-core2u-slave   "frank-test_${VERSION_US}_slave.uf2"
+build_one "nextb_slave" slave slave/build-release-nextb frank_next_b_slave \
+          frank-core2u-slave   "frank-test_${VERSION_US}_nextb_slave.uf2"
 
 echo ""
 echo "────────────────────────────────────────────────────────────"

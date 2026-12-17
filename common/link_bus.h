@@ -47,6 +47,13 @@ typedef struct {
     uint  fs;            /* frame sync / phase strobe */
     bool  fs_is_output;  /* master drives FS, slave reads it */
 
+    /* Both data buses reach this node with D0..D7 on descending GPIOs,
+     * so every byte crosses the wire bit-reversed. Only FRANK Next rev
+     * B's slave; the session layer reverses control frames for it, and
+     * its bulk pattern is kept reversed so the wire carries the right
+     * one. See link_session.c. */
+    bool  bit_reversed;
+
     int   dma_tx, dma_rx;
     float bulk_clkdiv;      /* what the sweep is currently testing */
     float applied_clkdiv;   /* what the TX state machine is set to  */
@@ -70,6 +77,17 @@ typedef struct {
 void link_init(link_t *l, PIO pio,
                uint tx_data_base, uint rx_data_base,
                uint db_out, uint db_in, uint fs, bool fs_is_output);
+
+/* The same, with the clock and VALID pins given rather than assumed at
+ * data_base+8 and +9, and the bit order stated. */
+void link_init_ex(link_t *l, PIO pio,
+                  uint tx_data_base, uint tx_clk, uint tx_valid,
+                  uint rx_data_base, uint rx_clk, uint rx_valid,
+                  uint db_out, uint db_in, uint fs, bool fs_is_output,
+                  bool bit_reversed);
+
+/* Reverse the bit order of every byte in place. */
+void link_bit_reverse(void *buf, size_t bytes);
 
 /* Set the divider used for bulk transfers. Only the transmitter is
  * divided — the receiver is edge-driven and always runs flat out.

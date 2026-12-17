@@ -77,6 +77,7 @@ add_executable(frank-test
     dlg_keys.c
     dlg_matrix.c
     dlg_led.c
+    dlg_slave.c
     dlg_ps2.c
     dlg_tape.c
     ${FW_ROOT}/core/registry.c
@@ -152,6 +153,7 @@ set_source_files_properties(
 pico_generate_pio_header(frank-test ${FW_ROOT}/common/link_bus.pio)
 pico_generate_pio_header(frank-test ${FW_ROOT}/drivers/audio_i2s.pio)
 pico_generate_pio_header(frank-test ${FW_ROOT}/drivers/ps2/ps2.pio)
+pico_generate_pio_header(frank-test ${FW_ROOT}/common/ws2812.pio)
 
 target_include_directories(frank-test PRIVATE
     ${FW_ROOT}/tests

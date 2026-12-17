@@ -64,4 +64,10 @@ bool i2c_bb_write(unsigned sda, unsigned scl, uint8_t addr7,
 bool i2c_bb_read_regs(unsigned sda, unsigned scl, uint8_t addr7,
                       uint8_t reg, uint8_t *out, size_t len);
 
+/* Read `len` bytes with no register pointer first, for a part that has
+ * none: a PCF8574 returns its port, and the write that read_regs sends
+ * would set the port to the register number. */
+bool i2c_bb_read(unsigned sda, unsigned scl, uint8_t addr7,
+                 uint8_t *out, size_t len);
+
 #endif /* I2C_BB_H */

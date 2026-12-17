@@ -78,6 +78,11 @@ enum {
 
     LINK_OP_PING         = 0x0040,  /* M->S, latency probe              */
     LINK_OP_PONG         = 0x0041,  /* S->M                             */
+
+    /* The slave's radio, on a board that has one (FRANK Next rev B's
+     * RM2). A slave without one answers with status RF_NONE. */
+    LINK_OP_RF           = 0x0050,  /* M->S                             */
+    LINK_OP_RF_ACK       = 0x0051,  /* S->M, payload: link_rf_result_t  */
 };
 
 /* ---- Frame header (24 bytes), followed by payload, zero-padded to
@@ -130,6 +135,22 @@ typedef struct __attribute__((packed)) {
     uint32_t timeouts;           /* blocks the DMA never finished       */
     uint32_t elapsed_us;         /* as measured by the receiving side   */
 } link_bulk_result_t;
+
+/* ---- Payload: the slave's radio, brought up once at boot ---- */
+enum {
+    LINK_RF_NONE = 0,            /* no radio in this slave's build      */
+    LINK_RF_OK,                  /* firmware loaded, MAC read, scanned  */
+    LINK_RF_INIT_FAILED,         /* cyw43 init failed - bus or module   */
+    LINK_RF_SCAN_FAILED,         /* up, but the scan would not start    */
+};
+
+typedef struct __attribute__((packed)) {
+    uint8_t  status;             /* LINK_RF_*                           */
+    uint8_t  mac[6];
+    uint8_t  networks;           /* distinct BSSIDs seen, capped at 255 */
+    int16_t  best_rssi;          /* dBm, 0 when nothing was seen        */
+    uint16_t scan_ms;
+} link_rf_result_t;
 
 /* ---- Helpers shared by both firmwares ---- */
 uint32_t link_crc32(const void *data, uint32_t len);

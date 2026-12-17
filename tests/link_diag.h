@@ -25,6 +25,8 @@ typedef struct {
     link_node_info_t   slave_info;
     bool               slave_mem_valid;
     link_mem_result_t  slave_mem;
+    bool               slave_rf_valid;  /* asked, and the slave answered */
+    link_rf_result_t   slave_rf;
 
     /* Per-divider sweep results. */
     struct {
@@ -52,6 +54,15 @@ typedef struct {
  * are identical across the Core 2, the Core 2U and FRANK Next, and this
  * one either exists or does not. */
 void diag_link_init(int slave_run_pin);
+
+/* Ask the slave about its radio during diag_link_run(). Only where the
+ * board has one: an older slave does not know the opcode and the master
+ * would sit out a control timeout for nothing. */
+void diag_link_want_rf(bool want);
+
+/* Drive the slave's RUN through bit `bit` of a PCF8574 at `addr7` on the
+ * given I2C pair, for a board without a GPIO on it. */
+void diag_link_set_run_expander(unsigned sda, unsigned scl, uint8_t addr7, int bit);
 
 /* Run the whole sequence: handshake, remote self-test, rate sweep,
  * verified transfers, latency. Renders progress into the console log

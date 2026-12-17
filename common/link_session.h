@@ -54,6 +54,10 @@ typedef struct {
      * milliseconds so a missing slave costs a blink rather than two
      * seconds of a stalled foreground. */
     uint32_t  handshake_timeout_us;
+
+    /* The slave's radio result, answered to LINK_OP_RF. NULL on a slave
+     * without one, which answers LINK_RF_NONE. Unused on the master. */
+    const link_rf_result_t *rf;
 } link_session_t;
 
 /* Default timeouts. Control frames are 128 bytes even at the slowest

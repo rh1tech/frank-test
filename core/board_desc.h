@@ -218,6 +218,19 @@ typedef struct {
      * how both of them ask a question, and on this pin the answer is a
      * slave that reboots in the middle of the test that was asking. */
     int8_t link_run;
+
+    /* Bits of an I2C expander, where a board puts control lines on one
+     * rather than on GPIOs: FRANK Next rev B's PCF8574 at 0x20 on the
+     * board's I2C pair. xp_slave_run is the slave's RUN by another road -
+     * low holds it in reset, as link_run does - and xp_sd_cd the card
+     * socket's detect switch. NC where there is no expander.
+     *
+     * xp_usb_hub sets the latch that gives the master's native USB to the
+     * hub rather than the USB-C socket (low pulse). The latch otherwise
+     * takes BOOT at the last RUN press, so after BOOT+RUN it is left on
+     * USB-C, and a USB host image then faces the cable it was flashed
+     * through instead of the keyboard ports. */
+    int8_t xp_slave_run, xp_sd_cd, xp_usb_hub;
 } frank_pins_t;
 
 /* ------------------------------------------------------------------ */

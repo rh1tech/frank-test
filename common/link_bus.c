@@ -29,18 +29,46 @@ static inline uint32_t tx_drain_us(const link_t *l) {
     return (uint32_t)us + 2u;
 }
 
+void link_bit_reverse(void *buf, size_t bytes) {
+    uint8_t *b = buf;
+    for (size_t i = 0; i < bytes; i++) {
+        uint8_t v = b[i];
+        v = (uint8_t)((v & 0xF0u) >> 4 | (v & 0x0Fu) << 4);
+        v = (uint8_t)((v & 0xCCu) >> 2 | (v & 0x33u) << 2);
+        v = (uint8_t)((v & 0xAAu) >> 1 | (v & 0x55u) << 1);
+        b[i] = v;
+    }
+}
+
 void link_init(link_t *l, PIO pio,
                uint tx_data_base, uint rx_data_base,
                uint db_out, uint db_in, uint fs, bool fs_is_output) {
+    link_init_ex(l, pio,
+                 tx_data_base, tx_data_base + 8, tx_data_base + 9,
+                 rx_data_base, rx_data_base + 8, rx_data_base + 9,
+                 db_out, db_in, fs, fs_is_output, false);
+}
+
+/* The receive program with its clock WAITs pointing at an absolute GPIO,
+ * for a clock that is not at data_base+8. One per build is enough: only
+ * one link exists. */
+static uint16_t s_rx_patched[8];
+
+void link_init_ex(link_t *l, PIO pio,
+                  uint tx_data_base, uint tx_clk, uint tx_valid,
+                  uint rx_data_base, uint rx_clk, uint rx_valid,
+                  uint db_out, uint db_in, uint fs, bool fs_is_output,
+                  bool bit_reversed) {
     memset(l, 0, sizeof(*l));
 
     l->pio = pio;
     l->tx_data_base = tx_data_base;
-    l->tx_clk       = tx_data_base + 8;
-    l->tx_valid     = tx_data_base + 9;
+    l->tx_clk       = tx_clk;
+    l->tx_valid     = tx_valid;
     l->rx_data_base = rx_data_base;
-    l->rx_clk       = rx_data_base + 8;
-    l->rx_valid     = rx_data_base + 9;
+    l->rx_clk       = rx_clk;
+    l->rx_valid     = rx_valid;
+    l->bit_reversed = bit_reversed;
     l->db_out       = db_out;
     l->db_in        = db_in;
     l->fs           = fs;
@@ -63,20 +91,37 @@ void link_init(link_t *l, PIO pio,
     l->sm_tx  = pio_claim_unused_sm(pio, true);
     l->sm_rx  = pio_claim_unused_sm(pio, true);
     l->off_tx = pio_add_program(pio, &link_tx_program);
-    l->off_rx = pio_add_program(pio, &link_rx_program);
+    if (rx_clk == rx_data_base + 8) {
+        l->off_rx = pio_add_program(pio, &link_rx_program);
+    } else {
+        /* `wait 1 pin 8` and `wait 0 pin 8` become `wait gpio`. */
+        pio_program_t prog = link_rx_program;
+        hard_assert(prog.length <= count_of(s_rx_patched));
+        for (uint i = 0; i < prog.length; i++) {
+            uint16_t in = prog.instructions[i];
+            if (pio_instr_bits_wait == (in & 0xE000u))
+                in = (uint16_t)(pio_encode_wait_gpio((in >> 7) & 1u, rx_clk) |
+                                (in & 0x1F00u));      /* keep delay/side-set */
+            s_rx_patched[i] = in;
+        }
+        prog.instructions = s_rx_patched;
+        l->off_rx = pio_add_program(pio, &prog);
+    }
 
     /* Both of these fail rather than misbehave if the pins fall outside
      * the PIO's GPIO window, which is the one configuration mistake that
      * would otherwise produce a link that looks wired but reads garbage
      * off whichever low GPIOs the high pins aliased onto. */
-    hard_assert(link_tx_program_init(pio, l->sm_tx, l->off_tx,
-                                     tx_data_base, l->applied_clkdiv) == PICO_OK);
+    hard_assert(link_tx_program_init_pins(pio, l->sm_tx, l->off_tx,
+                                          tx_data_base, tx_clk,
+                                          l->applied_clkdiv) == PICO_OK);
     /* The receiver is edge-driven: it must always run as fast as it can,
      * because its three-instruction loop has to complete inside the
      * peer's byte period. Dividing it would eat the very margin the
      * sweep is trying to measure. */
-    hard_assert(link_rx_program_init(pio, l->sm_rx, l->off_rx,
-                                     rx_data_base, 1.0f) == PICO_OK);
+    hard_assert(link_rx_program_init_pins(pio, l->sm_rx, l->off_rx,
+                                          rx_data_base, rx_clk,
+                                          1.0f) == PICO_OK);
 
     /* VALID we drive, VALID the peer drives. Both are plain SIO. */
     gpio_init(l->tx_valid);

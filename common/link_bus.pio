@@ -101,14 +101,15 @@
 
 /* Configure a transmit state machine.
  *
- * data_base — first of the 8 data GPIOs; CLK is assumed at data_base+8.
+ * data_base — first of the 8 data GPIOs; clk_pin — the clock, which the
+ *             program drives by side-set and so may be any pin. It is
+ *             data_base+8 everywhere but FRANK Next rev B's slave.
  * clkdiv    — SM clock divider; 1.0 gives sys_clk/5 bytes per second. */
 /* Returns PICO_OK, or PICO_ERROR_BAD_ALIGNMENT if the pins are outside
  * this PIO instance's 32-GPIO window (see pio_set_gpio_base). */
-static inline int link_tx_program_init(PIO pio, uint sm, uint offset,
-                                       uint data_base, float clkdiv) {
-    const uint clk_pin = data_base + 8;
-
+static inline int link_tx_program_init_pins(PIO pio, uint sm, uint offset,
+                                            uint data_base, uint clk_pin,
+                                            float clkdiv) {
     for (uint i = 0; i < 8; i++) {
         pio_gpio_init(pio, data_base + i);
         /* Fast slew + 12 mA drive: these lines swing every 4 sys_clk
@@ -121,7 +122,8 @@ static inline int link_tx_program_init(PIO pio, uint sm, uint offset,
     gpio_set_drive_strength(clk_pin, GPIO_DRIVE_STRENGTH_12MA);
     gpio_set_slew_rate(clk_pin, GPIO_SLEW_RATE_FAST);
 
-    pio_sm_set_consecutive_pindirs(pio, sm, data_base, 9, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, data_base, 8, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, clk_pin, 1, true);
 
     pio_sm_config c = link_tx_program_get_default_config(offset);
     sm_config_set_out_pins(&c, data_base, 8);
@@ -133,25 +135,42 @@ static inline int link_tx_program_init(PIO pio, uint sm, uint offset,
     return pio_sm_init(pio, sm, offset, &c);
 }
 
-/* Configure a receive state machine. data_base is the first of the 8
- * data GPIOs; the clock must sit at data_base+8 so the program can
- * reach it as `pin 8`. */
-static inline int link_rx_program_init(PIO pio, uint sm, uint offset,
+static inline int link_tx_program_init(PIO pio, uint sm, uint offset,
                                        uint data_base, float clkdiv) {
-    for (uint i = 0; i < 9; i++) {
+    return link_tx_program_init_pins(pio, sm, offset, data_base,
+                                     data_base + 8, clkdiv);
+}
+
+/* Configure a receive state machine. data_base is the first of the 8
+ * data GPIOs. The program as assembled reads the clock as `pin 8`, so a
+ * clk_pin anywhere else needs its two WAITs patched to `wait gpio`
+ * before it is loaded - link_init_ex() does that. */
+static inline int link_rx_program_init_pins(PIO pio, uint sm, uint offset,
+                                            uint data_base, uint clk_pin,
+                                            float clkdiv) {
+    for (uint i = 0; i < 8; i++) {
         pio_gpio_init(pio, data_base + i);
         gpio_set_input_hysteresis_enabled(data_base + i, true);
     }
-    pio_sm_set_consecutive_pindirs(pio, sm, data_base, 9, false);
+    pio_gpio_init(pio, clk_pin);
+    gpio_set_input_hysteresis_enabled(clk_pin, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, data_base, 8, false);
+    pio_sm_set_consecutive_pindirs(pio, sm, clk_pin, 1, false);
 
     pio_sm_config c = link_rx_program_get_default_config(offset);
     sm_config_set_in_pins(&c, data_base);
-    /* Nine pins, not eight: the program reads the clock as `pin 8`. */
-    sm_config_set_in_pin_count(&c, 9);
+    /* Nine pins, not eight, where the program reads the clock as `pin 8`. */
+    sm_config_set_in_pin_count(&c, clk_pin == data_base + 8 ? 9 : 8);
     sm_config_set_in_shift(&c, true /* shift right */, true /* autopush */, 32);
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
     sm_config_set_clkdiv(&c, clkdiv);
 
     return pio_sm_init(pio, sm, offset, &c);
+}
+
+static inline int link_rx_program_init(PIO pio, uint sm, uint offset,
+                                       uint data_base, float clkdiv) {
+    return link_rx_program_init_pins(pio, sm, offset, data_base,
+                                     data_base + 8, clkdiv);
 }
 %}

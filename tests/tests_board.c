@@ -175,6 +175,129 @@ static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
     return TEST_PASS;
 }
 
+/* FRANK Next rev B's RTC, an RV-3032-C7 at 0x51.
+ *
+ * Same question as the DS3231's: does it answer, and is the oscillator
+ * running. Seconds at 0x01 (BCD) are read a second and a bit apart. The
+ * status register's PORF (bit 1) and VLF (bit 0) say the time was lost
+ * to a power-on or to a low supply, which, like the DS3231's OSF, is
+ * history rather than a present fault - reported, not failed. The part
+ * measures its own temperature (0x0F integer degrees, signed, with
+ * sixteenths in the top nibble of 0x0E), which is free and proves the
+ * register file reads back sensibly. */
+#define RV3032_ADDR      0x51u
+#define RV3032_REG_SECS  0x01u
+#define RV3032_REG_STAT  0x0Du
+#define RV3032_REG_TLSB  0x0Eu
+#define RV3032_STAT_VLF  0x01u
+#define RV3032_STAT_PORF 0x02u
+
+static ui_test_state_t t_rtc_rv3032(const detect_result_t *d, char *detail,
+                                    unsigned len, test_progress_fn p) {
+    const frank_pins_t *pins = d->board ? &d->board->pins : NULL;
+
+    if (!d->i2c_rv3032) {
+        snprintf(detail, len, "no ack at 0x51");
+        return TEST_FAIL;
+    }
+    if (!pins || pins->i2c_sda == PIN_NC || pins->i2c_scl == PIN_NC) {
+        snprintf(detail, len, "RV-3032 at 0x51");
+        return TEST_PASS;
+    }
+
+    const unsigned sda = (unsigned)pins->i2c_sda, scl = (unsigned)pins->i2c_scl;
+    i2c_bb_init(sda, scl);
+
+    uint8_t stat = 0, s0 = 0, s1 = 0, t[2] = { 0, 0 };
+    const bool got_stat = i2c_bb_read_regs(sda, scl, RV3032_ADDR,
+                                           RV3032_REG_STAT, &stat, 1);
+    const bool got_temp = i2c_bb_read_regs(sda, scl, RV3032_ADDR,
+                                           RV3032_REG_TLSB, t, 2);
+    const bool got_s0   = i2c_bb_read_regs(sda, scl, RV3032_ADDR,
+                                           RV3032_REG_SECS, &s0, 1);
+    if (p) p(300, "watching the oscillator");
+    sleep_ms(1100);
+    const bool got_s1   = i2c_bb_read_regs(sda, scl, RV3032_ADDR,
+                                           RV3032_REG_SECS, &s1, 1);
+    i2c_bb_release(sda, scl);
+    if (p) p(1000, NULL);
+
+    if (!got_stat || !got_temp || !got_s0 || !got_s1) {
+        snprintf(detail, len, "acks at 0x51 but will not read");
+        return TEST_FAIL;
+    }
+    if (s0 == s1) {
+        snprintf(detail, len, "oscillator stopped (seconds stuck at %02X)", s0);
+        return TEST_FAIL;
+    }
+
+    /* Whole degrees only: the sixteenths would print as noise. */
+    const int temp = (int)(int8_t)t[1];
+    if (stat & (RV3032_STAT_PORF | RV3032_STAT_VLF)) {
+        snprintf(detail, len, "ticking, %d C, time lost (%s)", temp,
+                 (stat & RV3032_STAT_VLF) ? "low supply" : "power-on");
+        return TEST_PASS;
+    }
+    snprintf(detail, len, "RV-3032 ticking, %d C", temp);
+    return TEST_PASS;
+}
+
+/* FRANK Next rev B's PCF8574 at 0x20.
+ *
+ * The port reads back what the pins do, so the write path is proven on
+ * the four bits nothing is wired to: P4-P7 driven low read low, released
+ * they read high. P0-P3 are written high throughout - released - because
+ * they are not free: P0 holds the slave in reset when low, and P2/P3
+ * force the USB mux, which would take the master's own USB (and with it
+ * a USB keyboard) away mid-test. The slave's RUN gets its own row in the
+ * link tests.
+ *
+ * P1 is the microSD socket's card detect, read and reported. Which level
+ * means "card in" is the socket's business; this says what it reads, and
+ * the SD rows say whether a card answered, so the two can be compared. */
+#define PCF8574_ADDR 0x20u
+
+static ui_test_state_t t_pcf8574(const detect_result_t *d, char *detail,
+                                 unsigned len, test_progress_fn p) {
+    (void)p;
+    const frank_pins_t *pins = d->board ? &d->board->pins : NULL;
+    if (!d->i2c_pcf8574) {
+        snprintf(detail, len, "no ack at 0x20");
+        return TEST_FAIL;
+    }
+    if (!pins || pins->i2c_sda == PIN_NC || pins->i2c_scl == PIN_NC) {
+        snprintf(detail, len, "PCF8574 at 0x20");
+        return TEST_PASS;
+    }
+    const unsigned sda = (unsigned)pins->i2c_sda, scl = (unsigned)pins->i2c_scl;
+    i2c_bb_init(sda, scl);
+
+    const uint8_t low_hi = 0x0Fu, all_hi = 0xFFu;
+    uint8_t r_low = 0, r_high = 0;
+    bool ok = i2c_bb_write(sda, scl, PCF8574_ADDR, &low_hi, 1) &&
+              i2c_bb_read(sda, scl, PCF8574_ADDR, &r_low, 1);
+    ok = i2c_bb_write(sda, scl, PCF8574_ADDR, &all_hi, 1) &&
+         i2c_bb_read(sda, scl, PCF8574_ADDR, &r_high, 1) && ok;
+    i2c_bb_release(sda, scl);
+
+    if (!ok) {
+        snprintf(detail, len, "acks at 0x20 but will not read or write");
+        return TEST_FAIL;
+    }
+    if ((r_low & 0xF0u) != 0x00u || (r_high & 0xF0u) != 0xF0u) {
+        snprintf(detail, len, "P4-P7 wrote 0/F, read %X/%X",
+                 (unsigned)(r_low >> 4), (unsigned)(r_high >> 4));
+        return TEST_FAIL;
+    }
+
+    if (pins->xp_sd_cd != PIN_NC)
+        snprintf(detail, len, "P4-P7 write/read ok, card detect %s",
+                 (r_high >> pins->xp_sd_cd) & 1u ? "high" : "low");
+    else
+        snprintf(detail, len, "P4-P7 write/read ok");
+    return TEST_PASS;
+}
+
 /* Whether the tape DIP is actually closed.
  *
  * The roadmap wanted the DIP switch positions read back. On these boards
@@ -579,6 +702,8 @@ const frank_test_t frank_tests_board[] = {
     { "I2C bus scan",   ICON_CHIP,    CAP_I2C, 0, t_i2c_scan     },
     { "Tape switch",    ICON_CASSETTE, CAP_TAPE_DIP_GATED, 0, t_tape_switch },
     { "RTC",            ICON_CLOCK,   CAP_RTC_DS3231, 0, t_rtc          },
+    { "RTC",            ICON_CLOCK,   CAP_RTC_RV3032, 0, t_rtc_rv3032   },
+    { "IO expander",    ICON_CHIP_SMALL, CAP_IO_PCF8574, 0, t_pcf8574   },
     { "Clock accuracy", ICON_CLOCK,   CAP_RTC_DS3231, 0, t_clock_xcheck },
     { "Unit serial",    ICON_CHIP_SMALL, CAP_ONEWIRE_DS2401, 0, t_onewire },
     { "GPIO short scan", ICON_CHIP,   0, 0, t_gpio_short   },

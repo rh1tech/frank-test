@@ -23,6 +23,8 @@
 #include "link_bus.h"
 #include "link_session.h"
 
+#include "i2c_bb.h"
+
 #include "hardware/clocks.h"
 #include "pico/stdlib.h"
 
@@ -78,6 +80,9 @@ static link_session_t  g_session;
 
 static uint8_t g_ctrl_tx[LINK_CTRL_BYTES] __attribute__((aligned(4)));
 static uint8_t g_ctrl_rx[LINK_CTRL_BYTES] __attribute__((aligned(4)));
+
+static bool g_want_rf;
+void diag_link_want_rf(bool want) { g_want_rf = want; }
 static uint8_t g_bulk_tx[LINK_BULK_BYTES] LINK_BULK_ALIGN;
 static uint8_t g_bulk_rx[LINK_BULK_BYTES] LINK_BULK_ALIGN;
 
@@ -99,6 +104,22 @@ static uint8_t g_bulk_rx[LINK_BULK_BYTES] LINK_BULK_ALIGN;
  * firmware runs, the pin is an input and the slave is released. */
 static int g_run_pin = -1;
 
+/* Or an expander bit instead - FRANK Next rev B, where RUN is a PCF8574
+ * pin. Its quasi-bidirectional port makes the same arrangement for free:
+ * a 1 is a weak pull-up, so writing every bit high is "released", and
+ * only the RUN bit is ever written low. P2/P3 on that board force the
+ * USB mux and must stay high with the rest, or the master's own USB
+ * moves. */
+static struct { int bit; unsigned sda, scl; uint8_t addr; } g_run_xp = { -1 };
+
+static bool run_available(void) { return g_run_pin >= 0 || g_run_xp.bit >= 0; }
+
+static void xp_write(uint8_t v) {
+    i2c_bb_init(g_run_xp.sda, g_run_xp.scl);
+    i2c_bb_write(g_run_xp.sda, g_run_xp.scl, g_run_xp.addr, &v, 1);
+    i2c_bb_release(g_run_xp.sda, g_run_xp.scl);
+}
+
 static void slave_reset_pin_init(int pin) {
     g_run_pin = pin;
     if (g_run_pin < 0) return;
@@ -109,18 +130,32 @@ static void slave_reset_pin_init(int pin) {
 }
 
 static void slave_reset_assert(void) {
-    gpio_set_dir((uint)g_run_pin, GPIO_OUT);    /* pull RUN low */
+    if (g_run_pin >= 0) gpio_set_dir((uint)g_run_pin, GPIO_OUT);   /* pull RUN low */
+    else if (g_run_xp.bit >= 0) xp_write((uint8_t)~(1u << g_run_xp.bit));
 }
 
 static void slave_reset_release(void) {
-    gpio_set_dir((uint)g_run_pin, GPIO_IN);     /* release to the pull-up */
+    if (g_run_pin >= 0) gpio_set_dir((uint)g_run_pin, GPIO_IN);    /* release to the pull-up */
+    else if (g_run_xp.bit >= 0) xp_write(0xFFu);
+}
+
+static const char *run_name(void) {
+    static char name[24];
+    if (g_run_pin >= 0) snprintf(name, sizeof name, "GP%d", g_run_pin);
+    else snprintf(name, sizeof name, "expander P%d", g_run_xp.bit);
+    return name;
+}
+
+void diag_link_set_run_expander(unsigned sda, unsigned scl, uint8_t addr7, int bit) {
+    g_run_xp.sda = sda; g_run_xp.scl = scl;
+    g_run_xp.addr = addr7; g_run_xp.bit = bit;
 }
 
 /* Long enough for an RP2350 to notice — it needs microseconds — and
  * short enough to stay a pulse rather than a hold. The reset test below
  * asserts for far longer than this on purpose. */
 static void slave_reset_pulse(void) {
-    if (g_run_pin < 0) return;
+    if (!run_available()) return;
     slave_reset_assert();
     sleep_ms(2);
     slave_reset_release();
@@ -234,6 +269,20 @@ void diag_link_run(diag_link_result_t *out) {
         link_log("link: slave self-test received");
     } else {
         link_log("link: slave self-test timed out");
+    }
+
+    /* ---- The slave's radio ---- */
+    if (g_want_rf) {
+        if (link_m_send_ctrl(&g_session, LINK_OP_RF, 0, 0, NULL, 0) &&
+            link_m_recv_ctrl(&g_session) &&
+            ((const link_hdr_t *)g_ctrl_rx)->op == LINK_OP_RF_ACK) {
+            memcpy(&out->slave_rf, g_ctrl_rx + sizeof(link_hdr_t),
+                   sizeof(out->slave_rf));
+            out->slave_rf_valid = true;
+            link_log("link: slave radio status %u", (unsigned)out->slave_rf.status);
+        } else {
+            link_log("link: slave radio query timed out");
+        }
     }
 
     /* ---- Latency ---- */
@@ -424,7 +473,7 @@ bool diag_link_try_reconnect(void) {
      * reset it again while it was still counting, which is the reboot
      * loop the slave's own boot comment warns about — seen from the
      * other end. */
-    if (g_run_pin >= 0 && (fails % 4) == 0) {
+    if (run_available() && (fails % 4) == 0) {
         slave_reset_pulse();
         backoff = RECONNECT_BACKOFF_TICKS_COLD;
     }
@@ -500,14 +549,14 @@ bool diag_link_reset_slave(void) {
 #define HARD_RESET_RETURN_MS 15000u
 
 diag_reset_t diag_link_hard_reset_slave(void) {
-    if (g_run_pin < 0) return DIAG_RESET_NO_PIN;
+    if (!run_available()) return DIAG_RESET_NO_PIN;
 
     if (!slave_answers()) {
         link_log("hard reset: slave not answering to begin with");
         return DIAG_RESET_ABSENT;
     }
 
-    link_log("hard reset: slave alive, holding GP%d low...", g_run_pin);
+    link_log("hard reset: slave alive, holding %s low...", run_name());
     slave_reset_assert();
 
     /* The part that the FS test cannot do: ask while the pin is held.
@@ -528,8 +577,8 @@ diag_reset_t diag_link_hard_reset_slave(void) {
 
     if (answered == HARD_RESET_PROBES) {
         slave_reset_release();
-        link_log("hard reset: answered with GP%d held low - "
-                 "the net does not reach the slave", g_run_pin);
+        link_log("hard reset: answered with %s held low - "
+                 "the net does not reach the slave", run_name());
         return DIAG_RESET_HELD_ALIVE;
     }
 
