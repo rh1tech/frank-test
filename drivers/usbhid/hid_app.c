@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include "hardware/gpio.h"
 #include "tusb.h"
 #include "usbhid.h"
 #include "xinput_host.h"
@@ -927,6 +928,13 @@ void usbhid_init(void) {
     pio_cfg.pio_tx_num = PIO_USB_PIO;
     pio_cfg.pio_rx_num = PIO_USB_PIO;
     pio_cfg.tx_ch      = PIO_USB_DMA_CH;
+#ifdef FRANK_USB_PIO_USB_5V_EN
+    /* the port's 5 V is switched (the Fruit Jam's GPIO11): on, before
+     * anything is asked to enumerate */
+    gpio_init(FRANK_USB_PIO_USB_5V_EN);
+    gpio_set_dir(FRANK_USB_PIO_USB_5V_EN, GPIO_OUT);
+    gpio_put(FRANK_USB_PIO_USB_5V_EN, 1);
+#endif
     tuh_configure(BOARD_TUH_RHPORT, TUH_CFGID_RPI_PIO_USB_CONFIGURATION, &pio_cfg);
     printf("[usb] host on PIO-USB: D+ GP%d, D- GP%d, pio%d, DMA %d\n",
            PIO_USB_DP_PIN, PIO_USB_DP_PIN + 1, PIO_USB_PIO, PIO_USB_DMA_CH);

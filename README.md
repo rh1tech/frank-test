@@ -77,7 +77,7 @@ test anything.
 
 ## Getting started
 
-1. Pick the image for your silicon and your video socket from the table below.
+1. Pick your board's image for your video socket from the table below.
 2. Hold **BOOTSEL**, connect USB, and drop the `.uf2` onto the drive that
    appears.
 3. Connect a display to the socket the image was built for; see [Video](#video).
@@ -87,51 +87,65 @@ test anything.
 
 ### Which image
 
-The test firmware is one program that works out which board it is on at run
-time, so a build has to get two things right: the **package** and the **video
-output**. Get the package wrong and it does not misbehave subtly, it hard-faults
-on the first access to a GPIO the package does not have. Get the output wrong and
-the screen stays dark until you hold **H** or **V** at boot.
+There is an image for each board, for each video output it wires, at each of
+three clocks:
 
-`rp2350a` and `rp2350b` come as `_hdmi` and `_vga`; take the one for the socket
-your display is on. The other images serve boards with one output and are built
-for it.
+```
+frank-test_<version>_<board>_<output>_<MHz>.uf2
+```
 
-| Board | Image |
+Take your board's, for the socket your display is on, at 252 MHz unless you are
+testing the board at speed. The image is that board's: it still runs detection
+and reports what it saw, which is how a wrong image announces itself, but it tests
+the board it was built for. `hdmi` and `vga` come at 252, 378 and 504 MHz; the
+8-pin composite encoder runs at 504 only and the one-pin composite (`cvbs`) at
+315 only, because that clock is what makes NTSC's colour exact.
+
+| Board | `<board>` | Outputs |
+|---|---|---|
+| FRANK (classic, M2 pinout) | `m2` | hdmi, vga, composite |
+| FRANK PGA rev A | `pa` | hdmi, vga, composite |
+| FRANK PGA rev B | `pg` | hdmi, vga, cvbs |
+| MegaFRANK | `mf` | hdmi, vga, composite |
+| miniFRANK | `mn` | hdmi, vga |
+| microFRANK | `mc` | hdmi |
+| zeroFRANK | `zf` | hdmi |
+| FRANK Oldskool | `os` | hdmi, vga — as soldered (JP3-JP5) |
+| FRANK Core 2, Core 2U — master | `c2` | hdmi |
+| FRANK Next rev A — master | `na` | hdmi |
+| FRANK Next rev B — master | `nb` | hdmi |
+| FRANK ZX | `zx` | hdmi |
+| FRANK Nano | `fn` | hdmi |
+| FRANK Z0 | `fz` | hdmi |
+| xt8086 | `xt` | vga |
+| Waveshare RP2350-PiZero | `z0` | hdmi, vga |
+| Olimex RP2350pc | `ol` | hdmi |
+| Olimex PICO-PC (Pico 2) | `pc` | hdmi, vga |
+| Murmulator 1 pinout (Pico 2) | `m1` | hdmi, vga, composite |
+| Pimoroni Pico DV Demo Base | `dv` | hdmi, vga |
+| Adafruit Fruit Jam | `af` | hdmi |
+| UKTailwind Pico Computer 3 | `tw` | hdmi — 252 and 378 only |
+
+The two-processor boards take a second image on their second chip, the link peer,
+at the same clock as the master's — the link is timed from each chip's clock, so
+the two must agree:
+
+| Slave | Image |
 |---|---|
-| miniFRANK, microFRANK, zeroFRANK | `rp2350a` |
-| MegaFRANK | `rp2350b` |
-| FRANK Oldskool | `rp2350b` — a PGA2350 is always the B package. `_hdmi` or `_vga` to match what is soldered |
-| Waveshare RP2350-PiZero ("Z0pa") | `rp2350b` — its HDMI is on GP32-39, which only the B package has |
-| FRANK PGA | `rp2350b` — a PGA2350 is always the B package |
-| FRANK | whichever module is in the socket: a Pico 2 is `rp2350a`, a Pico Plus 2 is `rp2350b` |
-| FRANK Core 2, Core 2U — master | `rp2350b` |
-| FRANK Z0 | `z0` — the same program as `rp2350b`, with the USB keyboard on J7's PIO-USB port, a USB console on J8 and the UART console on Pi header pins 8/10 |
-| FRANK Core 2, Core 2U, FRANK Next — slave | `slave` |
-| FRANK Next rev B — slave | `nextb_slave` — the link arrives bit-reversed on other pins, and the RM2 is on this chip |
-| FRANK Next (rev A and rev B) — master, FRANK ZX | `next` — the same program as `rp2350b`, with the console moved |
-| xt8086 | `xt8086` — the same program as `rp2350b`, with no console at all |
+| Core 2, Core 2U, FRANK Next rev A | `frank-test_<version>_sl_slave_<MHz>.uf2` |
+| FRANK Next rev B | `frank-test_<version>_sb_slave_<MHz>.uf2` — its link is mirrored, and its RM2 radio is on this chip |
 
-The slave image is a different program: the link peer the master talks to. Flash
-it to the second chip of a Core 2, Core 2U or FRANK Next, or "Processor link" and
-"Slave reset" will correctly report that nothing answered. One image covers all
-three, because their slave halves are pin-identical.
+Without it "Processor link" and the slave rows in Tests > Slave report that
+nothing answered, which is the correct answer.
 
-The `next` and `xt8086` images are not different programs — everything peculiar
-to those boards is in their descriptors, which is where board differences belong.
-The one thing a descriptor cannot move is the console UART, because stdio is up
-long before detection runs, and `rp2350b` puts it on GP0/GP1. On xt8086 those are
-the 8086's AD0 and AD1; on FRANK Next and FRANK ZX they are the microSD's CMD and
-CLK. The generic image would drive two lines of a live CPU's address bus with
-every `printf` in the first case and the card's command line in the second. Each
-image is the same firmware with its console where its own header says: GP46/GP45
-for FRANK Next and FRANK ZX, which wire J2 identically and so share an image, and
-nowhere at all for xt8086.
+Where a board's console is comes from its frank-sdk board file: FRANK Next and
+FRANK ZX on GP46/GP45, where their microSD took GP0/GP1; xt8086 nowhere, because
+those pins are an 8086's address bus and its old console TX is now an audio
+channel - its log is reachable over SWD on J5 and not otherwise.
 
-That last one is not an oversight. The current xt8086 has no UART header: the pin
-that was its TX, GP44, is now the right audio channel, and the one that was its
-RX goes nowhere. A console declared there would play every `printf` through the
-right speaker. Its log is reachable over SWD on J5, and not otherwise.
+The last six boards are frank-sdk's rather than FRANK's, and their descriptors
+were drafted from their board files without a board on the bench: treat their
+images as untested.
 
 ---
 
@@ -818,28 +832,13 @@ banner and the About box from it, and `release.sh` writes it before building, so
 a binary cannot disagree with its own filename.
 
 ```sh
-./release.sh 1.05
+./release.sh 1.12
 ```
 
-That puts nine files in `release/`:
-
-- `frank-test_1_05_rp2350a_hdmi.uf2` and `frank-test_1_05_rp2350a_vga.uf2`, the
-  test firmware for the 30-GPIO package
-- `frank-test_1_05_rp2350b_hdmi.uf2` and `frank-test_1_05_rp2350b_vga.uf2`, the
-  same program for the 48-GPIO package
-- `frank-test_1_05_xt8086.uf2`, the same program again with no console, on VGA
-- `frank-test_1_05_next.uf2`, the same program again with its console on
-  GP46/GP45, for FRANK Next and FRANK ZX, on HDMI
-- `frank-test_1_05_z0.uf2`, the same program again with the USB keyboard on the
-  PIO-USB port and its consoles on J8 and the Pi header, for FRANK Z0, on HDMI
-- `frank-test_1_05_slave.uf2`, the link peer for Core 2, Core 2U and FRANK Next
-- `frank-test_1_05_nextb_slave.uf2`, the link peer for FRANK Next rev B, with its
-  RM2 test
-
-The first seven are one program that works out which board it is on at run time,
-so the split is by silicon and video socket rather than by board — the table
-under [Which image](#which-image) says which package a board takes, and why
-xt8086 and the `next` pair need builds of their own.
+That builds the matrix into `release/`: one image per board, output and clock
+(`tools/release_matrix.py` lists them, read from frank-sdk's board files, so a board
+added there is released here), and the two slave images at each clock. About a
+hundred images; see [Which image](#which-image).
 
 ---
 

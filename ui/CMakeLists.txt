@@ -38,8 +38,6 @@ add_library(frank_ui_video STATIC
     ui_video_pio_hdmi.c
     ui_video_pio_vga.c
     ui_video_tv.c
-    ui_video_cvbs.c
-    ${FRANK_SDK_DIR}/drivers/video/cvbs/cvbs.c
     ui_cursor.c
     ui_input.c
     ui_input_ps2.c
@@ -89,6 +87,13 @@ else()
     target_compile_definitions(frank_ui_video PUBLIC UI_INPUT_PS2=0)
 endif()
 
+# The one-pin composite only where the image is for it: its driver keeps
+# 11 KB of line buffers and tables, it can only run at the 315 MHz such an
+# image boots at, and the PIO-USB images have no 11 KB to spare.
+if(FRANK_VIDEO_OUT STREQUAL "cvbs")
+    target_sources(frank_ui_video PRIVATE ui_video_cvbs.c ${FRANK_SDK_DIR}/drivers/video/cvbs/cvbs.c)
+    target_compile_definitions(frank_ui_video PRIVATE UI_VIDEO_CVBS=1)
+endif()
 target_include_directories(frank_ui_video PUBLIC ${CMAKE_CURRENT_LIST_DIR})
 target_include_directories(frank_ui_video PRIVATE ${FRANK_SDK_DIR}/platform/include
     ${FRANK_SDK_DIR}/drivers/video/cvbs)   # the one-pin composite driver

@@ -66,9 +66,11 @@ static const ui_video_backend_t *const backends[] = {
     &ui_video_backend_pio_hdmi,
     &ui_video_backend_hstx_vga,
     &ui_video_backend_pio_vga,
-    /* composite: the one-pin output where the board has one, else the
+    /* composite: the one-pin output in an image built for it, else the
      * 8-pin encoder on the ladder */
+#if UI_VIDEO_CVBS
     &ui_video_backend_cvbs,
+#endif
     &ui_video_backend_tv,
 };
 
