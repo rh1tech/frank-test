@@ -35,8 +35,8 @@
  *
  * YOU MAY BE PRESSING BLIND
  *
- * If autodetect guessed wrong, the banner inviting the keypress is going
- * out of an output nobody can see. That is the normal case for
+ * If the image was built for the other output, the banner inviting the
+ * keypress is going out of a socket nobody is looking at. That is the normal case for
  * composite, and it is fine: press C anyway and the right output comes
  * up. Two consequences follow and both are implemented here —
  *
@@ -91,8 +91,7 @@ const char *video_choice_source_name(video_choice_source_t s) {
     switch (s) {
         case VIDEO_CHOICE_BOOT_KEY: return "boot key";
         case VIDEO_CHOICE_STICKY:   return "stored choice";
-        case VIDEO_CHOICE_COMPILED: return "compiled-in";
-        case VIDEO_CHOICE_AUTO:     return "autodetect";
+        case VIDEO_CHOICE_COMPILED: return "build";
         default:                    return "default";
     }
 }
@@ -114,7 +113,7 @@ static bool g_keep_console;
 bool video_select_console_kept(void) { return g_keep_console; }
 
 static void banner(const frank_board_desc_t *board, uint32_t ms) {
-    printf("\n[video] %s: hold H=HDMI  V=VGA  C=composite  A=auto  (%u ms)\n",
+    printf("\n[video] %s: hold H=HDMI  V=VGA  C=composite  A=build default  (%u ms)\n",
            board ? board->name : "unknown", (unsigned)ms);
     printf("[video] hold U to keep the UART console (no PS/2 mouse)\n");
     printf("[video] inputs: ");
@@ -125,7 +124,6 @@ static void banner(const frank_board_desc_t *board, uint32_t ms) {
 }
 
 void video_select_boot_window(const frank_board_desc_t *board,
-                              const video_detect_t *detected,
                               uint32_t window_ms,
                               video_choice_t *out) {
     memset(out, 0, sizeof(*out));
@@ -191,7 +189,7 @@ void video_select_boot_window(const frank_board_desc_t *board,
         } else {
             /* Echo, because the screen may not be able to. */
             printf("[video] '%c' from %s -> %s\n", key, from,
-                   want_auto ? "auto" : frank_video_mode_name(m));
+                   want_auto ? "build default" : frank_video_mode_name(m));
 
             if (!want_auto) {
                 out->mode            = m;
@@ -199,7 +197,7 @@ void video_select_boot_window(const frank_board_desc_t *board,
                 out->key_source_name = from;
                 return;
             }
-            /* 'A' falls through to autodetect below. */
+            /* 'A' falls through to the build's own output below. */
         }
     }
 
@@ -225,7 +223,15 @@ void video_select_boot_window(const frank_board_desc_t *board,
         }
     }
 
-    /* ---- 3. compiled-in ---- */
+    /* ---- 3. the build ----
+     *
+     * There is no detection any more. It probed the pins for a VGA
+     * monitor's load and called anything else HDMI, and on the boards
+     * whose two sockets share GP12-19 behind solder jumpers - FRANK
+     * Oldskool - it could not see the jumpers at all, so its verdict was
+     * a guess with a measurement's authority. Each image is now built
+     * for one output (release.sh makes an _hdmi and a _vga of each), and
+     * the operator changes it from the Video menu or with a boot key. */
 #ifdef FRANK_VIDEO_COMPILED
     {
         frank_video_mode_t m = frank_video_mode_from_key(FRANK_VIDEO_COMPILED[0]);
@@ -237,47 +243,12 @@ void video_select_boot_window(const frank_board_desc_t *board,
     }
 #endif
 
-    /* ---- 4. what the board itself declares ----
+    /* ---- 4. what the board has ----
      *
-     * Above autodetect rather than below it, which is the whole point of
-     * the field. On a board where the connectors are distinguishable the
-     * detector's verdict is evidence and outranks a declaration; on
-     * oldskoolfrank they are not distinguishable — HDMI and VGA are the
-     * same eight pins, selected by solder jumpers — so its verdict there
-     * is a guess, and the descriptor is the better information. Ranking
-     * a guess above a declaration is how a board that ships jumpered for
-     * VGA came up on an empty HDMI socket.
-     *
-     * Still below all three deliberate choices above, so an operator who
-     * holds H gets HDMI and is not argued with. */
-    if (board->video_default != VIDEO_AUTO &&
-        mode_supported(board, board->video_default)) {
-        out->mode   = board->video_default;
-        out->source = VIDEO_CHOICE_DEFAULT;
-        return;
-    }
-
-    /* ---- 5. autodetect ---- */
-    if (detected && detected->verdict != VIDEO_NONE &&
-        mode_supported(board, detected->verdict)) {
-        out->mode   = detected->verdict;
-        out->source = VIDEO_CHOICE_AUTO;
-        return;
-    }
-
-    /* ---- 6. the fleet rule ----
-     *
-     * HDMI where the board has it, because it is what the fleet is wired
-     * for and what a display is most likely plugged into. Otherwise
-     * whatever the board does have.
-     *
-     * That second half used to be VIDEO_NONE, which was safe for as long
-     * as every board with any video at all had an HDMI socket. xt8086
-     * does not - its only output is VGA - so a unit whose detection was
-     * inconclusive fell through to here and came up with no video, on a
-     * board that has a perfectly good connector and one backend that can
-     * drive it. Falling back to the one output a board has is not a
-     * guess; there is nothing else it could mean. */
+     * A build whose output this board does not wire - an _hdmi image on
+     * xt8086, whose only connector is VGA - takes the one it does have.
+     * HDMI first where there is a choice, because that is what the fleet
+     * is wired for. */
     out->mode   = (board->caps & CAP_VIDEO_HDMI)      ? VIDEO_HDMI
                 : (board->caps & CAP_VIDEO_VGA)       ? VIDEO_VGA
                 : (board->caps & CAP_VIDEO_COMPOSITE) ? VIDEO_COMPOSITE

@@ -43,8 +43,9 @@ if(USB_HID_ENABLED)
     )
     
     # The host on a PIO-USB port rather than the native one (FRANK Z0's
-    # J7). From murm386 and murmheretic: Pico-PIO-USB 0.7.2, vendored in
-    # drivers/pio_usb, which TinyUSB's family script turns into
+    # J7). From murm386 and murmheretic: Pico-PIO-USB, frank-sdk's copy
+    # (drivers/input/pio_usb: the one its TinyUSB's hub support needs),
+    # which TinyUSB's family script turns into
     # tinyusb_pico_pio_usb because PICO_PIO_USB_PATH was set before
     # pico_sdk_init() - see app/CMakeLists.txt.
     if(USB_HID_PIO_USB)
@@ -54,6 +55,9 @@ if(USB_HID_ENABLED)
         target_compile_definitions(usbhid INTERFACE
             CFG_TUH_RPI_PIO_USB=1
             PIO_USB_DP_PIN=${USB_HID_PIO_DP_PIN}
+            # TinyUSB 0.21's rp2040 family.c reads the D+ pin under this
+            # name whenever the PIO-USB host is on
+            PICO_DEFAULT_PIO_USB_DP_PIN=${USB_HID_PIO_DP_PIN}
             PIO_USB_PIO=${USB_HID_PIO_NUM}
             PIO_USB_DMA_CH=${USB_HID_PIO_DMA_CH}
             PIO_USB_ROOT_PORT_CNT=1

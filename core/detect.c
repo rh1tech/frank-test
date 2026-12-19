@@ -257,6 +257,7 @@ static void tier1_probes(detect_result_t *r,
                 if (a == 0x68u) r->i2c_ds3231 = true;
                 if (a == 0x51u) r->i2c_rv3032 = true;
                 if (a == 0x18u) r->i2c_tlv320 = true;
+                if (a == 0x20u) r->i2c_pcf8574 = true;
             }
             i2c_bb_release(sda, scl);
 
@@ -297,13 +298,25 @@ static void tier1_probes(detect_result_t *r,
         const frank_pins_t *p = &cands[c]->pins;
         if (p->link_db_out == PIN_NC || p->link_db_in == PIN_NC) continue;
 
-        gpio_init((unsigned)p->link_db_out);
-        gpio_set_dir((unsigned)p->link_db_out, GPIO_OUT);
-        gpio_put((unsigned)p->link_db_out, 1);
-
         gpio_init((unsigned)p->link_db_in);
         gpio_set_dir((unsigned)p->link_db_in, GPIO_IN);
         gpio_pull_down((unsigned)p->link_db_in);
+        sleep_us(200);
+
+        /* High before we ring is not an answer. A slave holds its
+         * doorbell low until asked; a line that is already up is pulled
+         * there by something else - FRANK PGA rev 2's GP42 is the RS232
+         * CTS input behind a 4.7K pull-up - and counting it made a
+         * single-processor board a linked one, which vetoed its own
+         * descriptor and started the link on its ESP's TX pin. */
+        if (gpio_get((unsigned)p->link_db_in)) {
+            gpio_disable_pulls((unsigned)p->link_db_in);
+            break;
+        }
+
+        gpio_init((unsigned)p->link_db_out);
+        gpio_set_dir((unsigned)p->link_db_out, GPIO_OUT);
+        gpio_put((unsigned)p->link_db_out, 1);
 
         absolute_time_t deadline = make_timeout_time_ms(200);
         while (absolute_time_diff_us(get_absolute_time(), deadline) > 0) {
@@ -352,8 +365,8 @@ static bool tier1_consistent(const detect_result_t *r,
      * GP0-22 and GP26-28" — that happens to be true of the one board the
      * exemption was written for. It is false of every PGA2350 carrier,
      * and a Pimoroni PGA2350 carries 8 MB on GP47 just as a Plus 2 does.
-     * So on a real OldSkoolFRANK the module's own PSRAM vetoed
-     * oldskoolfrank, frank_pga and megafrank, and FRANK - the only board
+     * So on a real Oldskool the module's own PSRAM vetoed
+     * oldskool, frank_pga and megafrank, and FRANK - the only board
      * exempt - won by being the last one standing, then opened HDMI on a
      * board jumpered for VGA. Measured on hardware, not inferred. */
     if (!wants_qmi_psram && !d->module_memory && r->psram_cs_found != PIN_NC &&
@@ -384,6 +397,9 @@ static bool tier1_consistent(const detect_result_t *r,
     if (r->i2c_rv3032 && !(d->caps & CAP_RTC_RV3032))      return false;
     if (r->i2c_tlv320 && !(d->caps & CAP_AUDIO_CODEC_I2C)) return false;
     if (r->i2c_es8311 && !(d->caps & CAP_AUDIO_ES8311))    return false;
+    /* FRANK Next rev B's expander: with the RV-3032 above, the evidence
+     * that separates it from FRANK ZX, whose every signature pin agrees. */
+    if (r->i2c_pcf8574 && !(d->caps & CAP_IO_PCF8574))     return false;
 
     /* A DS2401 that answered proves the board has one. A DS2401 that did
      * not answer proves nothing — the part is a DNP option on some
@@ -640,9 +656,10 @@ void detect_report(const detect_result_t *r) {
     else
         printf("  psram      none responded\n");
 
-    printf("  i2c        DS3231:%s  RV-3032:%s  TLV320:%s  ES8311:%s\n",
+    printf("  i2c        DS3231:%s  RV-3032:%s  TLV320:%s  ES8311:%s  PCF8574:%s\n",
            r->i2c_ds3231 ? "yes" : "no", r->i2c_rv3032 ? "yes" : "no",
-           r->i2c_tlv320 ? "yes" : "no", r->i2c_es8311 ? "yes" : "no");
+           r->i2c_tlv320 ? "yes" : "no", r->i2c_es8311 ? "yes" : "no",
+           r->i2c_pcf8574 ? "yes" : "no");
 
     if (r->i2c_addr_n) {
         printf("  i2c bus    ");

@@ -13,7 +13,6 @@
  */
 #include "detect.h"
 #include "settings.h"
-#include "video_detect.h"
 #include "video_select.h"
 
 #include "ui_desktop.h"
@@ -53,12 +52,8 @@ int main(void) {
     detect_run(&d);
     detect_report(&d);
 
-    video_detect_t v;
-    video_detect_run(d.board, &v);
-    video_detect_report(&v);
-
     video_choice_t c;
-    video_select_boot_window(d.board, &v, 2000, &c);
+    video_select_boot_window(d.board, 2000, &c);
     printf("[video] chose %s via %s\n",
            frank_video_mode_name(c.mode), video_choice_source_name(c.source));
 

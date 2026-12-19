@@ -221,7 +221,8 @@ static stdio_driver_t cdc_driver = {
 
 void usb_console_init(void) {
     lock = spin_lock_init(spin_lock_claim_unused(true));
-    tud_init(BOARD_TUD_RHPORT);
+    const tusb_rhport_init_t dev_init = { .role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_AUTO };
+    tusb_init(BOARD_TUD_RHPORT, &dev_init);
     add_repeating_timer_us(-1000, task_tick, NULL, &task_timer);
     stdio_set_driver_enabled(&cdc_driver, true);
 }

@@ -83,9 +83,18 @@ void dlg_ps2(const dlg_ctx_t *c);
  * this drives them and leaves the verdict to whoever is looking. */
 void dlg_led(const dlg_ctx_t *c);
 
+/* Send the board's WS2812 one "off" frame, if it has one. A WS2812B-2020
+ * can come up lit, and nothing else writes to it until the LED test runs,
+ * so FRANK Next rev B sat at full white from power-on. Called at boot. */
+void led_ws2812_off(const detect_result_t *d);
+
 /* The whole suite on repeat, counting failures per row. Catches the
  * class of fault a single cold pass never will. */
 void dlg_burnin(const dlg_ctx_t *c, registry_results_t *r);
+
+/* Tests > Slave: the second processor's rows, run when the dialog opens
+ * and again on R. `r` is scratch, like burn-in's. */
+void dlg_slave(const dlg_ctx_t *c, registry_results_t *r);
 
 /* Clocks and voltage for the next boot, and only that one. Nothing is
  * stored: a clock the board cannot hold is undone by a power cycle. */

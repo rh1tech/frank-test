@@ -77,18 +77,32 @@ extern const unsigned     frank_tests_len;
  * updated in place as the run proceeds, which is what lets the interface
  * redraw a partially-complete run without knowing anything about tests. */
 typedef struct {
-    ui_test_row_t rows[40];
-    char          detail[40][TEST_DETAIL_LEN];
-    unsigned      count;
-    unsigned      passed, failed, na, norun, pending;
+    ui_test_row_t       rows[40];
+    char                detail[40][TEST_DETAIL_LEN];
+    const frank_test_t *test[40];     /* which test each row runs */
+    unsigned            count;
+    unsigned            passed, failed, na, norun, pending;
 } registry_results_t;
 
-/* Build the row list for this board: every test, with the ones the board
- * cannot support already marked n/a. Nothing has run yet.
+/* Which tests a list holds. The main screen is everything but the slave's;
+ * the slave's rows - the link, its soak and resets, and what the slave
+ * reports about its own hardware - live in Tests > Slave, because on the
+ * boards that have one they are a third of the list and take a minute to
+ * run. Burn-in takes both. */
+typedef enum {
+    REG_MAIN,
+    REG_SLAVE,
+    REG_ALL,
+} registry_group_t;
+
+/* Build the row list for this board. Only the tests it can run are
+ * listed: a row for hardware the board does not have is noise, and on
+ * FRANK Next rev B it was ten of them. Nothing has run yet.
  *
- * When the board could not be identified, every row is marked "select a
- * board first" instead — see the note in registry_prepare(). */
-void registry_prepare(registry_results_t *r, const detect_result_t *d);
+ * When the board could not be identified, every row is listed and marked
+ * "select a board first" instead - see the note in registry_prepare(). */
+void registry_prepare(registry_results_t *r, const detect_result_t *d,
+                      registry_group_t group);
 
 /* Capabilities the probes actually demonstrated, whatever the descriptor
  * claims. Evidence outranks the table: a PSRAM that answered is present

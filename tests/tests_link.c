@@ -61,6 +61,13 @@ void tests_link_init(const detect_result_t *d) {
      * board can do it, the pin says where, and link_diag.c does nothing
      * with a negative one. */
     diag_link_init(d->board->pins.link_run, d->board->id == FRANK_BOARD_NEXT_B);
+    diag_link_want_rf((d->board->caps & CAP_RF_RM2) != 0);
+    const frank_pins_t *bp = &d->board->pins;
+    if (bp->link_run == PIN_NC && bp->xp_slave_run != PIN_NC &&
+        (d->board->caps & CAP_IO_PCF8574) &&
+        bp->i2c_sda != PIN_NC && bp->i2c_scl != PIN_NC)
+        diag_link_set_run_expander((unsigned)bp->i2c_sda, (unsigned)bp->i2c_scl,
+                                   0x20u, bp->xp_slave_run);
     s_inited = true;
 }
 
@@ -68,7 +75,13 @@ void tests_link_init(const detect_result_t *d) {
  * has just appeared, so the caller can re-run the affected tests. */
 bool tests_link_poll(void) {
     if (!s_inited || s_result.contacted) return false;
-    return diag_link_try_reconnect();
+    if (!diag_link_try_reconnect()) return false;
+    /* Seen once is enough. The link rows are in Tests > Slave and no
+     * longer run with the main list, so nothing else would set this, and
+     * the probe would find the same slave every five seconds. Running the
+     * Slave rows overwrites it with the real result. */
+    s_result.contacted = true;
+    return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -262,8 +275,50 @@ static ui_test_state_t t_link_soak(const detect_result_t *d, char *detail,
     return TEST_PASS;
 }
 
+/* FRANK Next rev B's RM2, which hangs off the slave. The slave brings it
+ * up at boot and keeps the answer; this reports what "Processor link"
+ * collected, so it must run after that row and needs the slave up. */
+static ui_test_state_t t_rf_rm2(const detect_result_t *d, char *detail,
+                                unsigned len, test_progress_fn p) {
+    (void)d; (void)p;
+    if (!s_result.contacted) {
+        snprintf(detail, len, "slave not answering");
+        return TEST_NORUN;
+    }
+    if (!s_result.slave_rf_valid) {
+        snprintf(detail, len, "slave did not answer the radio query");
+        return TEST_FAIL;
+    }
+    const link_rf_result_t *r = &s_result.slave_rf;
+    switch (r->status) {
+        case LINK_RF_NONE:
+            snprintf(detail, len, "slave image has no radio - flash nextb_slave");
+            return TEST_NORUN;
+        case LINK_RF_INIT_FAILED:
+            snprintf(detail, len, "CYW43 did not come up (bus or module)");
+            return TEST_FAIL;
+        case LINK_RF_SCAN_FAILED:
+            snprintf(detail, len, "MAC %02X:%02X:%02X, scan would not start",
+                     r->mac[3], r->mac[4], r->mac[5]);
+            return TEST_FAIL;
+        default:
+            break;
+    }
+    /* No access point in range is not a fault, so an empty scan still
+     * passes: the MAC already proves the bus and the module. */
+    if (r->networks)
+        snprintf(detail, len, "MAC ..%02X:%02X:%02X, %u nets, best %d dBm",
+                 r->mac[3], r->mac[4], r->mac[5],
+                 (unsigned)r->networks, (int)r->best_rssi);
+    else
+        snprintf(detail, len, "MAC ..%02X:%02X:%02X, no networks in range",
+                 r->mac[3], r->mac[4], r->mac[5]);
+    return TEST_PASS;
+}
+
 const frank_test_t frank_tests_link[] = {
     { "Processor link",   ICON_LINK, CAP_LINK, 0, t_link       },
+    { "RM2 WiFi",         ICON_LINK, CAP_LINK | CAP_RF_RM2, 0, t_rf_rm2 },
     { "Link soak",        ICON_LINK, CAP_LINK, 0, t_link_soak  },
     { "Slave reset (FS)", ICON_LINK, CAP_LINK, 0, t_link_reset },
     /* Last, because it is the slowest — a cold boot to wait out — and

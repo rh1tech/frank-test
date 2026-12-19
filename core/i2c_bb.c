@@ -159,3 +159,19 @@ bool i2c_bb_read_regs(unsigned sda, unsigned scl, uint8_t addr7,
     bb_stop(sda, scl);
     return true;
 }
+
+bool i2c_bb_read(unsigned sda, unsigned scl, uint8_t addr7,
+                 uint8_t *out, size_t len) {
+    if (!i2c_bb_idle(sda, scl)) return false;
+    if (!out || len == 0) return false;
+
+    bb_start(sda, scl);
+    if (!bb_write_byte(sda, scl, (uint8_t)((addr7 << 1) | 1u))) {
+        bb_stop(sda, scl);
+        return false;
+    }
+    for (size_t i = 0; i < len; i++)
+        out[i] = bb_read_byte(sda, scl, i + 1 < len);
+    bb_stop(sda, scl);
+    return true;
+}

@@ -931,7 +931,8 @@ void usbhid_init(void) {
     printf("[usb] host on PIO-USB: D+ GP%d, D- GP%d, pio%d, DMA %d\n",
            PIO_USB_DP_PIN, PIO_USB_DP_PIN + 1, PIO_USB_PIO, PIO_USB_DMA_CH);
 #endif
-    tuh_init(BOARD_TUH_RHPORT);
+    const tusb_rhport_init_t host_init = { .role = TUSB_ROLE_HOST, .speed = TUSB_SPEED_AUTO };
+    tusb_init(BOARD_TUH_RHPORT, &host_init);
 #if USB_CDC_CONSOLE
     usb_console_init();
 #endif

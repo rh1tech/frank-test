@@ -211,7 +211,7 @@ void dlg_burnin(const dlg_ctx_t *c, registry_results_t *r) {
     draw(c, &b, r, -1);
 
     while (!stop) {
-        registry_prepare(r, d);
+        registry_prepare(r, d, REG_ALL);
 
         for (unsigned i = 0; i < r->count && !stop; i++) {
             if (r->rows[i].state == TEST_NA) continue;

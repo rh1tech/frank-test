@@ -21,13 +21,13 @@ add_library(frank_core STATIC
     pinsig.c
     settings.c
     detect.c
-    video_detect.c
     attest.c
     oc_request.c
     oc_campaign.c
     rtc_ds3231.c
     ${FRANK_SDK_DIR}/drivers/rtc/rtc.c
     i2c_bb.c
+    pin_pair.c
     video_select.c
     video_request.c
 

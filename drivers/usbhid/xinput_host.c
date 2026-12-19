@@ -258,7 +258,10 @@ bool xinputh_init(void)
     return true;
 }
 
-bool xinputh_open(uint8_t rhport, uint8_t dev_addr, tusb_desc_interface_t const *desc_itf, uint16_t max_len)
+/* The bytes of descriptor this driver took (interface through its last
+ * endpoint), or 0 when it is not ours - TinyUSB's class-driver contract
+ * since open() stopped returning bool. */
+uint16_t xinputh_open(uint8_t rhport, uint8_t dev_addr, tusb_desc_interface_t const *desc_itf, uint16_t max_len)
 {
     TU_VERIFY(dev_addr <= CFG_TUH_DEVICE_MAX);
 
@@ -281,7 +284,7 @@ bool xinputh_open(uint8_t rhport, uint8_t dev_addr, tusb_desc_interface_t const 
     if (type == XINPUT_UNKNOWN)
     {
         TU_LOG2("XINPUT: Not a valid interface\n");
-        return false;
+        return 0;
        
     }
 
@@ -325,7 +328,7 @@ bool xinputh_open(uint8_t rhport, uint8_t dev_addr, tusb_desc_interface_t const 
     }
 
     xinput_dev->inst_count++;
-    return true;
+    return (uint16_t)pos;
 }
 
 bool xinputh_set_config(uint8_t dev_addr, uint8_t itf_num)

@@ -46,6 +46,11 @@
 #define S_LINK_DB_IN          2   /* DB_MS, in  */
 #define S_LINK_DB_OUT         1   /* DB_SM, out */
 
+/* No status LED on this slave: GP26, the Core 2's LED, is the RM2's chip
+ * select here (boards/frank_next_b_slave.h), and the heartbeat would
+ * drive it under the radio. */
+#undef S_LED_PIN
+
 /* the RM2 (CYW43439): CS 26, DATA 27, WL_ON/BT_ON 28, CLK 29 */
 
 #endif

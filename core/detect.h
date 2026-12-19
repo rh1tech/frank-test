@@ -49,6 +49,7 @@ typedef struct {
     bool     i2c_rv3032;               /* 0x51 answered (FRANK mini) */
     bool     i2c_es8311;               /* 0x18 is an ES8311, not a TLV320 */
     bool     i2c_tlv320;               /* 0x18 answered             */
+    bool     i2c_pcf8574;              /* 0x20 answered             */
     bool     onewire_found;
     uint8_t  onewire_rom[8];           /* family 0x01 + 48-bit serial */
     int8_t   onewire_pin;

@@ -40,6 +40,9 @@
 #include "link_proto.h"
 #include "link_session.h"
 #include "mem_test.h"
+#if defined(FRANK_NEXT_B_SLAVE)
+#include "rf_rm2.h"
+#endif
 
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
@@ -109,6 +112,9 @@ static uint8_t g_bulk_rx[LINK_BULK_BYTES] LINK_BULK_ALIGN;
 
 static link_node_info_t  g_info;
 static link_mem_result_t g_mem;
+#if defined(FRANK_NEXT_B_SLAVE)
+static link_rf_result_t  g_rf;
+#endif
 
 static void collect_identity(void) {
     uint32_t jedec = 0;
@@ -191,6 +197,13 @@ int main(void) {
            g_mem.psram_ok ? "ok" : "FAIL",
            (unsigned)g_mem.psram_write_kbps, (unsigned)g_mem.psram_read_kbps,
            (unsigned)g_mem.psram_bit_errors);
+
+#if defined(FRANK_NEXT_B_SLAVE)
+    /* Before the link and the watchdog: the scan takes a few seconds,
+     * and the master keeps asking until the slave answers. */
+    rf_rm2_run(&g_rf);
+    g_session.rf = &g_rf;
+#endif
 
     /* Link up. The slave transmits on bus B and receives on bus A —
      * the mirror image of the master's assignment. */

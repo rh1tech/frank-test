@@ -307,6 +307,14 @@ uint16_t link_s_serve(link_session_t *s, uint32_t timeout_us,
         slave_put_ctrl(s, LINK_OP_PONG, h->arg0, 0, NULL, 0);
         break;
 
+    case LINK_OP_RF: {
+        link_rf_result_t none;
+        memset(&none, 0, sizeof(none));
+        const link_rf_result_t *rf = s->rf ? s->rf : &none;
+        slave_put_ctrl(s, LINK_OP_RF_ACK, 0, 0, rf, sizeof(*rf));
+        break;
+    }
+
     case LINK_OP_RATE: {
         /* arg0 is the divider in 8.8 fixed point. Only bulk traffic is
          * affected: control frames stay at LINK_CTRL_CLKDIV so a rate

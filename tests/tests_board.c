@@ -19,7 +19,7 @@
 #include "registry.h"
 
 #include "i2c_bb.h"
-#include "video_detect.h"
+#include "pin_pair.h"
 #include "ui_video.h"
 
 #include "hardware/gpio.h"
@@ -32,21 +32,20 @@
 /* Video                                                               */
 /* ------------------------------------------------------------------ */
 
-static ui_test_state_t t_video_detect(const detect_result_t *d, char *detail,
-                                      unsigned len, test_progress_fn p) {
-    (void)p;
-    /* Re-running the detectors here would mean tearing the video mode
-     * down mid-run, so this reports what came up instead. What is being
-     * tested is the decision, not the probe. */
+static ui_test_state_t t_video_mode(const detect_result_t *d, char *detail,
+                                    unsigned len, test_progress_fn p) {
+    (void)d; (void)p;
+    /* Which output is running. Nothing is detected any more - the image
+     * is built for one output and the Video menu changes it - so this
+     * reports the mode that came up rather than a verdict. */
     const ui_video_backend_t *b = ui_video_current();
     if (!b) {
         snprintf(detail, len, "no backend");
         return TEST_FAIL;
     }
-    /* The detector ran and reached a verdict; that is what this row is
-     * about. Whether a sink is attached is unknowable on this hardware
-     * (no HPD anywhere in the fleet) and is not this board's fault, so it
-     * is not folded into a pass or a fail. */
+    /* Whether a sink is attached is unknowable on this hardware (no HPD
+     * anywhere in the fleet) and is not this board's fault, so it is not
+     * folded into a pass or a fail. */
     snprintf(detail, len, "%s", frank_video_mode_name(b->mode));
     return TEST_PASS;
 }
@@ -88,7 +87,7 @@ static ui_test_state_t t_video_out(const detect_result_t *d, char *detail,
 
     /* No resolution here. It used to say "640x480" unconditionally,
      * which is a lie on composite — that path scans 320x240. The
-     * backend's own name carries the geometry and "Video detect" prints
+     * backend's own name carries the geometry and "Video mode" prints
      * the mode, so this row reports the one thing it measured. */
     snprintf(detail, len, "%u Hz", (unsigned)(frames * 20u));
     return TEST_PASS;
@@ -201,6 +200,62 @@ static ui_test_state_t t_rtc(const detect_result_t *d, char *detail,
     }
 
     snprintf(detail, len, "%s ticking, %02X->%02X", c->name, s0, s1);
+    return TEST_PASS;
+}
+
+/* FRANK Next rev B's PCF8574 at 0x20.
+ *
+ * The port reads back what the pins do, so the write path is proven on
+ * the four bits nothing is wired to: P4-P7 driven low read low, released
+ * they read high. P0-P3 are written high throughout - released - because
+ * they are not free: P0 holds the slave in reset when low, and P2/P3
+ * force the USB mux, which would take the master's own USB (and with it
+ * a USB keyboard) away mid-test. The slave's RUN gets its own row in the
+ * link tests.
+ *
+ * P1 is the microSD socket's card detect, read and reported. Which level
+ * means "card in" is the socket's business; this says what it reads, and
+ * the SD rows say whether a card answered, so the two can be compared. */
+#define PCF8574_ADDR 0x20u
+
+static ui_test_state_t t_pcf8574(const detect_result_t *d, char *detail,
+                                 unsigned len, test_progress_fn p) {
+    (void)p;
+    const frank_pins_t *pins = d->board ? &d->board->pins : NULL;
+    if (!d->i2c_pcf8574) {
+        snprintf(detail, len, "no ack at 0x20");
+        return TEST_FAIL;
+    }
+    if (!pins || pins->i2c_sda == PIN_NC || pins->i2c_scl == PIN_NC) {
+        snprintf(detail, len, "PCF8574 at 0x20");
+        return TEST_PASS;
+    }
+    const unsigned sda = (unsigned)pins->i2c_sda, scl = (unsigned)pins->i2c_scl;
+    i2c_bb_init(sda, scl);
+
+    const uint8_t low_hi = 0x0Fu, all_hi = 0xFFu;
+    uint8_t r_low = 0, r_high = 0;
+    bool ok = i2c_bb_write(sda, scl, PCF8574_ADDR, &low_hi, 1) &&
+              i2c_bb_read(sda, scl, PCF8574_ADDR, &r_low, 1);
+    ok = i2c_bb_write(sda, scl, PCF8574_ADDR, &all_hi, 1) &&
+         i2c_bb_read(sda, scl, PCF8574_ADDR, &r_high, 1) && ok;
+    i2c_bb_release(sda, scl);
+
+    if (!ok) {
+        snprintf(detail, len, "acks at 0x20 but will not read or write");
+        return TEST_FAIL;
+    }
+    if ((r_low & 0xF0u) != 0x00u || (r_high & 0xF0u) != 0xF0u) {
+        snprintf(detail, len, "P4-P7 wrote 0/F, read %X/%X",
+                 (unsigned)(r_low >> 4), (unsigned)(r_high >> 4));
+        return TEST_FAIL;
+    }
+
+    if (pins->xp_sd_cd != PIN_NC)
+        snprintf(detail, len, "P4-P7 write/read ok, card detect %s",
+                 (r_high >> pins->xp_sd_cd) & 1u ? "high" : "low");
+    else
+        snprintf(detail, len, "P4-P7 write/read ok");
     return TEST_PASS;
 }
 
@@ -474,7 +529,7 @@ static ui_test_state_t t_gpio_short(const detect_result_t *d, char *detail,
 
 
 
-        int link = video_test_pins(pin, pin + 1);
+        int link = pin_pair_test(pin, pin + 1);
         if (link & 1) {
             if (first_a < 0) { first_a = (int)pin; first_b = (int)pin + 1; }
             found++;
@@ -608,12 +663,13 @@ static ui_test_state_t t_clock_xcheck(const detect_result_t *d, char *detail,
 /* ------------------------------------------------------------------ */
 
 const frank_test_t frank_tests_board[] = {
-    { "Video detect",   ICON_DISPLAY, 0, CAP_VIDEO_ANY, t_video_detect },
+    { "Video mode",     ICON_DISPLAY, 0, CAP_VIDEO_ANY, t_video_mode   },
     { "Video output",   ICON_DISPLAY, 0, CAP_VIDEO_ANY, t_video_out    },
     { "I2C bus scan",   ICON_CHIP,    CAP_I2C, 0, t_i2c_scan     },
     { "Tape switch",    ICON_CASSETTE, CAP_TAPE_DIP_GATED, 0, t_tape_switch },
     { "RTC",            ICON_CLOCK,   0, CAP_RTC_DS3231 | CAP_RTC_RV3032, t_rtc          },
     { "Clock accuracy", ICON_CLOCK,   0, CAP_RTC_DS3231 | CAP_RTC_RV3032, t_clock_xcheck },
+    { "IO expander",    ICON_CHIP_SMALL, CAP_IO_PCF8574, 0, t_pcf8574   },
     { "Unit serial",    ICON_CHIP_SMALL, CAP_ONEWIRE_DS2401, 0, t_onewire },
     { "GPIO short scan", ICON_CHIP,   0, 0, t_gpio_short   },
 };

@@ -64,7 +64,7 @@ if(PICO_BOARD STREQUAL "frank_fz")
     set(USB_HID_PIO_DP_PIN 21)
     set(USB_HID_PIO_NUM 0)
     set(USB_HID_PIO_DMA_CH 9)
-    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+    set(PICO_PIO_USB_PATH ${FRANK_SDK_DIR}/drivers/input/pio_usb)
 # FRANK Nano: the same arrangement on its USB-A port, D+ GP20 / D- GP21. Its
 # native USB-C is device-only too, and carries the console; nothing on the
 # board uses pio0 or DMA 9.
@@ -73,7 +73,7 @@ elseif(PICO_BOARD STREQUAL "frank_fn")
     set(USB_HID_PIO_DP_PIN 20)
     set(USB_HID_PIO_NUM 0)
     set(USB_HID_PIO_DMA_CH 9)
-    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+    set(PICO_PIO_USB_PATH ${FRANK_SDK_DIR}/drivers/input/pio_usb)
 # The Waveshare RP2350-PiZero (frank-sdk's Z0 target; the fleet's z0pa):
 # its "PIO-USB" USB-C socket, D+ GP28 / D- GP29. pio0 is its PIO HDMI and
 # pio2 the NES pad, so the host takes pio1 and PS/2, which lives there, is
@@ -84,7 +84,7 @@ elseif(PICO_BOARD STREQUAL "frank_z0")
     set(USB_HID_PIO_DP_PIN 28)
     set(USB_HID_PIO_NUM 1)
     set(USB_HID_PIO_DMA_CH 9)
-    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+    set(PICO_PIO_USB_PATH ${FRANK_SDK_DIR}/drivers/input/pio_usb)
     set(FRANK_NO_PS2 ON)
 else()
     set(USB_HID_PIO_USB OFF)
@@ -103,7 +103,7 @@ set(FRANK_RUNTIME_BOARD ON CACHE BOOL "" FORCE)
 set(FRANK_USB_HOST none CACHE STRING "" FORCE)
 include(${FRANK_SDK_DIR}/cmake/board.cmake)
 if(USB_HID_PIO_USB)
-    set(PICO_PIO_USB_PATH ${FW_ROOT}/drivers/pio_usb)
+    set(PICO_PIO_USB_PATH ${FRANK_SDK_DIR}/drivers/input/pio_usb)
 endif()
 
 include(${FW_ROOT}/pico_sdk_import.cmake)
@@ -124,6 +124,17 @@ endif()
 if(FRANK_NO_PS2)
     add_compile_definitions(FRANK_NO_PS2=1)
 endif()
+
+# Which output the image opens. Nothing is detected: release.sh builds an
+# _hdmi and a _vga image of each, and the Video menu or a key held at
+# boot (H, V, C) switches a running board to the other. A board that
+# does not wire the requested output falls back to the one it has.
+set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output the image opens: hdmi or vga")
+set_property(CACHE FRANK_VIDEO_OUT PROPERTY STRINGS hdmi vga)
+if(NOT FRANK_VIDEO_OUT MATCHES "^(hdmi|vga)$")
+    message(FATAL_ERROR "FRANK_VIDEO_OUT must be hdmi or vga, not '${FRANK_VIDEO_OUT}'")
+endif()
+target_compile_definitions(frank_core PRIVATE FRANK_VIDEO_COMPILED="${FRANK_VIDEO_OUT}")
 add_subdirectory(${FW_ROOT}/ui   ui)
 
 add_executable(frank-test
@@ -139,6 +150,7 @@ add_executable(frank-test
     dlg_keys.c
     dlg_matrix.c
     dlg_led.c
+    dlg_slave.c
     dlg_ps2.c
     dlg_tape.c
     ${FW_ROOT}/core/registry.c
@@ -214,6 +226,7 @@ set_source_files_properties(
 pico_generate_pio_header(frank-test ${FW_ROOT}/common/link_bus.pio)
 pico_generate_pio_header(frank-test ${FW_ROOT}/drivers/audio_i2s.pio)
 pico_generate_pio_header(frank-test ${FW_ROOT}/drivers/ps2/ps2.pio)
+pico_generate_pio_header(frank-test ${FW_ROOT}/common/ws2812.pio)
 
 target_include_directories(frank-test PRIVATE
     ${FW_ROOT}/tests

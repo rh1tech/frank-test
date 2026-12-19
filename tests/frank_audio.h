@@ -45,6 +45,9 @@ typedef enum {
     /* The Olimex RP2350pc's mono codec: one output, heard at the jack and
      * through the board's amplifier alike. */
     AUDIO_SRC_ES8311,
+    /* The same I2S lines, for the TDA1545A some boards fit instead of
+     * the TDA1387. See CAP_AUDIO_TDA1545A for why it is a source. */
+    AUDIO_SRC_I2S_TDA1545A,
     AUDIO_SRC_COUNT
 } audio_src_t;
 

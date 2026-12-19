@@ -14,7 +14,16 @@ set(FW_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
 # console to UART1 on GPIO24/25 — GPIO0, where the SDK would put uart0
 # TX, is the PSRAM chip select on this half of the board.
 set(PICO_BOARD_HEADER_DIRS ${FW_ROOT}/boards CACHE PATH "" FORCE)
-set(PICO_BOARD "frank_core2u_slave" CACHE STRING "Pico board type" FORCE)
+# frank_core2u_slave serves the Core 2, Core 2U and FRANK Next rev A;
+# frank_next_b_slave is FRANK Next rev B, whose link pins moved.
+# FRANK Next rev B's slave: its link wired mirrored (common/frank_next_b_slave.h)
+# and an RM2 on GP26-29, whose pins are its board header's
+option(SLAVE_NEXT_B "Build for the FRANK Next rev B slave" OFF)
+if(SLAVE_NEXT_B)
+    set(PICO_BOARD "frank_next_b_slave" CACHE STRING "Pico board type")
+else()
+    set(PICO_BOARD "frank_core2u_slave" CACHE STRING "Pico board type")
+endif()
 
 # ---------------------------------------------------------------------
 # Build options
@@ -24,8 +33,6 @@ set(PICO_BOARD "frank_core2u_slave" CACHE STRING "Pico board type" FORCE)
 #   USB_HID_ENABLED  OFF -> USB CDC serial console on J9
 #                    ON  -> UART1 serial console on the J4 header
 option(USB_HID_ENABLED "Move the slave console from USB CDC to UART1" OFF)
-# FRANK Next rev B's slave: its link wired mirrored (common/frank_next_b_slave.h)
-option(SLAVE_NEXT_B "Build for the FRANK Next rev B slave" OFF)
 
 set(CPU_SPEED   "252" CACHE STRING "CPU clock in MHz")
 set(PSRAM_SPEED "133" CACHE STRING "PSRAM max frequency in MHz")
@@ -114,6 +121,13 @@ if(USB_HID_ENABLED)
 else()
     pico_enable_stdio_uart(frank-core2u-slave 0)
     pico_enable_stdio_usb(frank-core2u-slave  1)
+endif()
+
+# Rev B's RM2, which only that slave can reach. cyw43_arch "none": the
+# test loads the firmware, reads the MAC and scans, and needs no IP stack.
+if(PICO_BOARD STREQUAL "frank_next_b_slave")
+    target_sources(frank-core2u-slave PRIVATE src/rf_rm2.c)
+    target_link_libraries(frank-core2u-slave pico_cyw43_arch_none)
 endif()
 
 pico_add_extra_outputs(frank-core2u-slave)

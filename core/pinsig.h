@@ -43,7 +43,7 @@ bool pinsig_is_safe(unsigned pin);
 /* `measured`, when not NULL, receives the state actually read for each
  * mismatching pin, in step with `mismatches`. A signature written from a
  * schematic rather than from a board gets this wrong sooner or later —
- * see sig_oldskoolfrank and sig_z0pa — and "GP2 wanted high, read low"
+ * see sig_oldskool and sig_z0pa — and "GP2 wanted high, read low"
  * is the difference between knowing that and guessing at it. */
 unsigned pinsig_score(const frank_board_desc_t *desc,
                       uint8_t *mismatches, pinsig_t *measured,

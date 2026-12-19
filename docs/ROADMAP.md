@@ -176,10 +176,11 @@ That makes it the one Tier 2 item that is a dependency and a refactor rather tha
 a test. The refactor is worth doing on its own merits: whoever adds the next PIO
 consumer will hit the same wall.
 
-### 9. DB9 gamepads (`CAP_GAMEPAD_DB9`)
+### 9. DB9 gamepads (`CAP_GAMEPAD_DB9`) - dropped
 
-OldSkoolFRANK wires Atari-style straight to GPIOs. No shift register, so the NES
-reader does not apply. Plain pin reads, same dialog treatment.
+The first OldSkoolFRANK wired an Atari-style pad straight to GPIOs. It was never
+released; FRANK Oldskool, which replaced it, puts a NES pad's four lines on the
+DB9, so the NES reader covers it and no board needs this.
 
 ### 10. The companion 8266 (`CAP_ESP01`) - done
 

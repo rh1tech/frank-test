@@ -37,7 +37,7 @@ one meant a dozen nearly identical images, and they drifted apart.
 
 This is one image for all of them. It identifies the board and says how sure it
 is. It gates every test on what that board declares, so a peripheral the board
-does not have reports **n/a** instead of failing. It keeps *could not run*
+does not have is left off the list instead of failing. It keeps *could not run*
 separate from *failed*, because those mean different things to whoever is holding
 the board. And it prints what it measured: clock rates, chip IDs, throughput,
 capacities. Not just a tick.
@@ -59,11 +59,12 @@ page instead of a shrunken copy of the desktop.
 | miniFRANK | RP2350A | DIP-gated tape input |
 | microFRANK | RP2350A | |
 | zeroFRANK | RP2350A | |
-| OldSkoolFRANK | PGA2350 module | DB9 gamepads, TDA1545A into an LM358. VGA by default — the socket is chosen by solder jumpers the firmware cannot see |
+| FRANK Oldskool | PGA2350 module | NES pad on a DB9, TDA1387T or TDA1545A (JP6) into an LM358 — the Audio menu tests either. HDMI or VGA by what is soldered — flash the matching image |
 | FRANK Core 2 | RP2350B + RP2350A | Inter-processor link. One descriptor covers Core 2 and Core 2U; the U revision adds tape and a USB hub |
 | FRANK Next | RP2350B + RP2350A | Inter-processor link, same as the Core 2's. TLV320 codec, SDIO 4-bit card, ESP8266 on the console UART |
 | Waveshare RP2350-PiZero ("Z0pa") | RP2350B | HDMI on GP32-39, driven from the PIO; optional PCM5122 audio hat |
 | xt8086 | RP2350B + 8086 | The RP2350 is the 8086's whole chipset, so GP0-29 are a CPU bus. VGA on GP30-37, converted to HDMI by an MS9288A; stereo PWM on GP46/GP44; no console UART |
+| FRANK Next rev B | RP2350B + RP2350A | Rev A's master without the ESP8266 or the CH343P. WS2812 on GP43; RV-3032 RTC and a PCF8574 (slave RUN, card detect, USB mux) on I²C, which is also what tells it from FRANK ZX. Its slave moved the link pins and carries an RM2 (CYW43439), so it takes the `nextb_slave` image |
 | FRANK ZX | RP2350B | FRANK Next's peripherals without the link or the RTC, plus a 40-key Spectrum matrix on GP20-33 and an ESP-01 whose reset reaches a GPIO |
 | FRANK Z0 | RP2350B | Pi Zero size. TLV320 codec on I²C GP10/GP11 and I²S GP23-26, speaker and headphone outputs, PIO-USB on GP21/22, 40-pin Pi header |
 
@@ -76,10 +77,10 @@ test anything.
 
 ## Getting started
 
-1. Pick the image for your silicon from the table below.
+1. Pick the image for your silicon and your video socket from the table below.
 2. Hold **BOOTSEL**, connect USB, and drop the `.uf2` onto the drive that
    appears.
-3. Connect a display. HDMI is the default; see [Video](#video) for the others.
+3. Connect a display to the socket the image was built for; see [Video](#video).
 4. Attach a USB or PS/2 keyboard.
 5. Press **S** and pick your board.
 6. Press **A** to run everything.
@@ -87,22 +88,28 @@ test anything.
 ### Which image
 
 The test firmware is one program that works out which board it is on at run
-time, so the only thing a build has to get right is the **package**. Get it
-wrong and it does not misbehave subtly, it hard-faults on the first access to a
-GPIO the package does not have.
+time, so a build has to get two things right: the **package** and the **video
+output**. Get the package wrong and it does not misbehave subtly, it hard-faults
+on the first access to a GPIO the package does not have. Get the output wrong and
+the screen stays dark until you hold **H** or **V** at boot.
+
+`rp2350a` and `rp2350b` come as `_hdmi` and `_vga`; take the one for the socket
+your display is on. The other images serve boards with one output and are built
+for it.
 
 | Board | Image |
 |---|---|
 | miniFRANK, microFRANK, zeroFRANK | `rp2350a` |
 | MegaFRANK | `rp2350b` |
-| OldSkoolFRANK | `rp2350b` — a PGA2350 is always the B package |
+| FRANK Oldskool | `rp2350b` — a PGA2350 is always the B package. `_hdmi` or `_vga` to match what is soldered |
 | Waveshare RP2350-PiZero ("Z0pa") | `rp2350b` — its HDMI is on GP32-39, which only the B package has |
 | FRANK PGA | `rp2350b` — a PGA2350 is always the B package |
 | FRANK | whichever module is in the socket: a Pico 2 is `rp2350a`, a Pico Plus 2 is `rp2350b` |
 | FRANK Core 2, Core 2U — master | `rp2350b` |
 | FRANK Z0 | `z0` — the same program as `rp2350b`, with the USB keyboard on J7's PIO-USB port, a USB console on J8 and the UART console on Pi header pins 8/10 |
 | FRANK Core 2, Core 2U, FRANK Next — slave | `slave` |
-| FRANK Next — master, FRANK ZX | `next` — the same program as `rp2350b`, with the console moved |
+| FRANK Next rev B — slave | `nextb_slave` — the link arrives bit-reversed on other pins, and the RM2 is on this chip |
+| FRANK Next (rev A and rev B) — master, FRANK ZX | `next` — the same program as `rp2350b`, with the console moved |
 | xt8086 | `xt8086` — the same program as `rp2350b`, with no console at all |
 
 The slave image is a different program: the link peer the master talks to. Flash
@@ -179,8 +186,10 @@ rather than an invented time, for the same reason the report does.
 |---|---|
 | ✓ | Passed, with the measurement next to it |
 | ✗ | Failed. The board has this hardware and it did not work |
-| — | n/a. The board has no such hardware, which is not a defect |
 | ? | Could not run. The result is unknown, which is not the same as bad |
+
+Rows for hardware the board does not have are not shown at all. Until the board
+is identified every row is listed, marked *select a board first*.
 
 The *Manual Steps* panel lists switches and jumpers the firmware cannot reach.
 On a board with an audio mux or a tape jumper it can exercise the software half
@@ -221,14 +230,19 @@ signature pins cannot beat a board with six just by having more of them.
 
 A signature is only as good as what it was written from, and the generator that
 produces `docs/pinouts.txt` prints one hop. `GPIO0 -> R10[1K].pin1` says a 1K
-resistor is on that pin and nothing about where its other end goes.
-OldSkoolFRANK's went to the 3V3 rail, was read as a series resistor into the PS/2
-connector, and its four most distinctive pins were recorded as floating when they
-are held high — which made the board match FRANK PGA's signature completely and
-its own barely at all. It reported itself as a FRANK PGA. What separates them is
-the ESP-01S strapping: OldSkoolFRANK alone brings GPIO2 and GPIO0 back to GP23
-and GP24, and does it with pull-ups on the carrier, so they read high with no
-module fitted.
+resistor is on that pin and nothing about where its other end goes. On the
+Oldskool design it went to the 3V3 rail, was read as a series resistor into the
+PS/2 connector, and its four most distinctive pins were recorded as floating when
+they are held high — which made the board match FRANK PGA's signature completely
+and its own barely at all. What separates them is the ESP-01S strapping: FRANK
+Oldskool alone brings GPIO2 and GPIO0 back to GP23 and GP24, and does it with
+pull-ups on the carrier, so they read high with no module fitted.
+
+What does not separate it is a FRANK M2 with an RP2350B: measured, it reads the
+same on every pin, and the longer signature wins, so it reports itself as FRANK
+Oldskool. That is the right test plan for it — the M2's ESP-01 is on GP38/GP39 as
+on Oldskool, not on the original FRANK's GP20/GP21, and the rest of its pins
+match too. Video is not affected, since it no longer comes from detection.
 
 **The operator.** When two descriptors tie the firmware says so and asks, instead
 of picking one and being quietly wrong. Two boards that test identically are not
@@ -246,7 +260,8 @@ image gets moved. A reset starts again from what the hardware says.
 
 ## Video
 
-Five backends, all 640×480, chosen at boot or from the Video menu.
+Five backends, all 640×480. Nothing is detected: each image is built for one
+output and opens it, and the Video menu or a key held at boot switches to another.
 
 | Mode | How | Notes |
 |---|---|---|
@@ -271,27 +286,28 @@ checks the base against the one it was built for and declines exact mismatches,
 including the composite one, which is the last resort of `ui_video_open()`'s
 second pass and would otherwise have been the fallback that did it.
 
-Hold **H**, **V**, **C** or **A** (auto) during the two-second window at boot.
-Choosing from the Video menu instead reboots, because the boot path is the only
-code path that has ever been tested for bringing a backend up.
+**Why not detect it.** The detector pulled the RGB pins up to look for a VGA
+monitor's 75R and called anything else HDMI. It could not see a board's own
+ladder resistors from a monitor's load, and on FRANK Oldskool it could not see
+anything at all: there the HDMI and VGA sockets are the same eight pins — GP12-19
+through dual-footprint resistors, with JP3/JP4/JP5 joining each colour's pair into
+one DE-15 line — and which one is live is what the builder soldered. Its verdict
+was a guess with a measurement's authority, and a board built for VGA came up on
+an empty HDMI socket because of it. The builder knows; the image says.
 
-**OldSkoolFRANK comes up on VGA**, and it is the one board where a descriptor
-outranks the detector. Its HDMI and VGA sockets are the same eight pins — GP12-19
-through 220R, with JP3/JP4/JP5 shorting each colour's differential pair into one
-DSUB-15 line — so no probe can tell which socket is live, and the detector's
-answer was the fleet's HDMI default with a measurement's authority attached. A
-board jumpered for VGA came up on an empty HDMI socket because of it. Hold **H**
-at boot for the other one. (The two resistors per colour are equal rather than
-weighted, so that ladder gives three levels per channel and not four — greys are
-coarser here than on MegaFRANK.)
+Hold **H**, **V** or **C** during the two-second window at boot to open another
+output for that boot, or **A** for the image's own. Choosing from the Video menu
+reboots, because the boot path is the only code path that has ever been tested
+for bringing a backend up. A board that does not wire the image's output — an
+`_hdmi` image on xt8086 — opens the one it has.
 
 Nothing about video is written to flash. The menu's request rides a watchdog
 scratch register across the reboot that applies it and is consumed there, so a
-power cycle always comes back on whatever the board actually has. This is
-deliberate: a stored mode outranks detection and lives in a sector `picotool
-load` does not erase, so a board told once to use VGA kept coming up VGA no
-matter what was flashed onto it afterwards, silently. A deliberate choice is
-cheap to repeat; a wrong one that survives reflashing costs an evening.
+power cycle always comes back on the image's own output. A stored mode would
+live in a sector `picotool load` does not erase, and a board told once to use VGA
+would keep coming up VGA whatever was flashed onto it afterwards, silently. A
+deliberate choice is cheap to repeat; a wrong one that survives reflashing costs
+an evening.
 
 Composite does not get the desktop, and cannot. A composite line carries
 somewhere around 320 usable samples however you arrange the source, and 6-pixel
@@ -337,11 +353,12 @@ address line.
 
 | Test | What it proves |
 |---|---|
-| Video detect | Which output the detector chose, and why |
+| Video mode | Which output is running, and what chose it |
 | Video output | Frames are being emitted, by counting them |
 | I2C bus scan | Every address from 0x08 to 0x77, and that both lines idle high |
 | Tape switch | Whether the DIP actually connects the tape line to the pin |
-| RTC | A DS3231 that is ticking, not merely acknowledging |
+| RTC | A DS3231 or RV-3032 that is ticking, not merely acknowledging |
+| IO expander | FRANK Next rev B's PCF8574: writes and reads back its four free pins, and reports the SD card detect |
 | Clock accuracy | The system crystal against the RTC's, in ppm |
 | Unit serial | The DS2401 ROM, the only per-unit identity here that is not a guess |
 | GPIO short scan | Adjacent-pin solder bridges |
@@ -403,14 +420,20 @@ A failed restore is reported louder than the original fault, because the card
 then holds something nobody chose. The pattern counts rather than repeating, so a
 stuck bus cannot match it.
 
-### Inter-processor link (Core 2 / Core 2U / FRANK Next)
+### The slave, `Tests` ▸ `Slave...` (`J`)
+
+The second processor's rows are in a window of their own rather than on the main
+screen: they are about a different chip, and the soak alone takes thirty seconds.
+They run when the window opens; `R` runs them again. Burn-in runs them with
+everything else.
 
 | Test | What it proves |
 |---|---|
 | Processor link | Handshake, then bidirectional throughput. Typically around 96 MiB/s duplex |
+| RM2 WiFi | FRANK Next rev B: the slave's CYW43439 loaded its firmware, gave a MAC and scanned. An empty scan still passes |
 | Link soak | Thirty seconds of sweeps, counting errors against passes |
 | Slave reset (FS) | The master can ask the slave to reboot over the wire, and watch it come back |
-| Slave reset (RUN) | The master can hold the slave's RUN pin low, and it stops answering while held |
+| Slave reset (RUN) | The master can hold the slave's RUN low, and it stops answering while held. A GPIO on rev A, the PCF8574's P0 on rev B |
 
 All need the slave image running. The link stack escalates recovery on its own:
 an FS request every second failure, a RUN pulse every fourth where the board has
@@ -426,7 +449,7 @@ is the only thing that reaches a slave in that state.
 
 FRANK Next is the first board to route it. The Core 2 schematic draws GPIO43 to
 the slave's RUN and the net is not in the copper, so that board gets the FS row
-and an n/a. The RUN test probes *while the pin is held low*, which is what makes
+and no RUN row. The RUN test probes *while the pin is held low*, which is what makes
 it able to say so: a slave that keeps answering with its reset asserted is not a
 slow slave, it is a pin that goes nowhere, and the row says `net open` rather
 than failing vaguely.
@@ -449,7 +472,8 @@ business making. These are dialogs you drive yourself.
 
 ![Audio](screenshots/audio.png)
 
-PWM, TDA (I²S), TurboSound, PCM5122 and the TLV320's two outputs. Each loops a
+PWM, TDA (I²S), TDA1545A (I²S), TurboSound, PCM5122 and the TLV320's two
+outputs. Each loops a
 short melody through left, right and centre, naming the channel while it plays.
 One steady tone cannot tell a working stereo path from a stuck LRCK. They all
 sound like success.
@@ -488,13 +512,15 @@ boards resets it except the R bit in the 74HC595 word — so a board that was ma
 a noise when the reset button was pressed carried on making it, through the
 reboot, until something wrote to the chips.
 
-**The TDA on OldSkoolFRANK is a TDA1545A**, not the fleet's TDA1387, and the two
+**FRANK Oldskool fits a TDA1545A or a TDA1387T**, chosen by JP6, and the two
 disagree about which half of the frame is which. I²S selects the left channel
 with word select low; the TDA1545A takes the older simultaneous/EIAJ convention
 and selects the right. Same bitstream, opposite speakers — which is exactly what
-it sounded like. The descriptor sets `i2s_lr_swapped` and the two labels are
-exchanged where the pass is composed, leaving `i2s_tone()`'s packing alone
-because that is correct for I²S and was got wrong once already.
+it sounded like. The firmware cannot read JP6, so the board gets both: **TDA
+(I²S)** tests the TDA1387T, and **TDA1545A (I²S)** (`5`) plays the same melody
+with the two labels exchanged where the pass is composed. Test the one that is
+fitted; each says *Left* when the left speaker plays. `i2s_tone()`'s packing is
+left alone because it is correct for I²S and was got wrong once already.
 
 It is a fact about the part and not about the board: the path from the DAC to the
 jack was traced end to end and is conventional — U7's IOL reaches the tip through
@@ -759,6 +785,8 @@ cmake -S app -B app/build -DPICO_BOARD=frank_c2
 cmake --build app/build -j8
 ```
 
+`-DFRANK_VIDEO_OUT=vga` builds an image that opens VGA; the default is `hdmi`.
+
 ### Console
 
 The build is a USB HID host so that keyboards and mice can be tested, and the
@@ -793,21 +821,25 @@ a binary cannot disagree with its own filename.
 ./release.sh 1.05
 ```
 
-That puts six files in `release/`:
+That puts nine files in `release/`:
 
-- `frank-test_1_05_rp2350a.uf2`, the test firmware for the 30-GPIO package
-- `frank-test_1_05_rp2350b.uf2`, the same program for the 48-GPIO package
-- `frank-test_1_05_xt8086.uf2`, the same program again with no console
+- `frank-test_1_05_rp2350a_hdmi.uf2` and `frank-test_1_05_rp2350a_vga.uf2`, the
+  test firmware for the 30-GPIO package
+- `frank-test_1_05_rp2350b_hdmi.uf2` and `frank-test_1_05_rp2350b_vga.uf2`, the
+  same program for the 48-GPIO package
+- `frank-test_1_05_xt8086.uf2`, the same program again with no console, on VGA
 - `frank-test_1_05_next.uf2`, the same program again with its console on
-  GP46/GP45, for FRANK Next and FRANK ZX
+  GP46/GP45, for FRANK Next and FRANK ZX, on HDMI
 - `frank-test_1_05_z0.uf2`, the same program again with the USB keyboard on the
-  PIO-USB port and its consoles on J8 and the Pi header, for FRANK Z0
+  PIO-USB port and its consoles on J8 and the Pi header, for FRANK Z0, on HDMI
 - `frank-test_1_05_slave.uf2`, the link peer for Core 2, Core 2U and FRANK Next
+- `frank-test_1_05_nextb_slave.uf2`, the link peer for FRANK Next rev B, with its
+  RM2 test
 
-The first five are one program that works out which board it is on at run time,
-so the split is by silicon rather than by board — the table under
-[Which image](#which-image) says which package a board takes, and why xt8086 and
-the `next` pair need builds of their own.
+The first seven are one program that works out which board it is on at run time,
+so the split is by silicon and video socket rather than by board — the table
+under [Which image](#which-image) says which package a board takes, and why
+xt8086 and the `next` pair need builds of their own.
 
 ---
 

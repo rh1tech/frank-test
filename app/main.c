@@ -24,6 +24,7 @@
  */
 
 #include "detect.h"
+#include "i2c_bb.h"
 #include "dlgs.h"
 #include "report.h"
 #include "oc_campaign.h"
@@ -43,7 +44,6 @@ bool tests_link_poll(void);
 #include "ui_desktop.h"
 #include "ui_input.h"
 #include "ui_video.h"
-#include "video_detect.h"
 #include "video_select.h"
 
 #include "hardware/clocks.h"
@@ -63,7 +63,6 @@ bool tests_link_poll(void);
 #endif
 
 static detect_result_t    g_detect;
-static video_detect_t     g_video;
 static video_choice_t     g_choice;
 
 /* The stored "keep the serial console" preference, read once at start-up
@@ -71,6 +70,7 @@ static video_choice_t     g_choice;
  * where the PS/2 mouse and the console UART share GP0/GP1. */
 static bool               g_console_kept;
 static registry_results_t g_results;
+static registry_results_t g_slave_results;     /* Tests > Slave */
 static ui_menubar_t       g_menubar;
 static ui_desktop_t       g_desk;
 
@@ -370,6 +370,7 @@ static void gate_menus(void) {
         { AUDIO_SRC_TLV320_HP,  CMD_AUDIO_TLV320_HP  },
         { AUDIO_SRC_TLV320_SPK, CMD_AUDIO_TLV320_SPK },
         { AUDIO_SRC_ES8311,     CMD_AUDIO_ES8311     },
+        { AUDIO_SRC_I2S_TDA1545A, CMD_AUDIO_I2S_TDA1545A },
     };
     for (unsigned i = 0; i < count_of(audio_cmds); i++)
         ui_desktop_set_cmd_enabled(audio_cmds[i].cmd,
@@ -410,6 +411,10 @@ static void gate_menus(void) {
                        ((g_detect.board->caps & CAP_LED_WS2812) &&
                         g_detect.board->pins.led_ws2812 != PIN_NC));
     ui_desktop_set_cmd_enabled(CMD_LED, leds);
+
+    ui_desktop_set_cmd_enabled(CMD_SLAVE, g_detect.board &&
+                               g_detect.board->id != FRANK_BOARD_UNKNOWN &&
+                               (g_detect.board->caps & CAP_LINK));
 
     /* Both halves of the question. The board has to declare an RTC, and
      * the part has to have answered during detection — a board that
@@ -638,7 +643,7 @@ static void set_board_dialog(void) {
              * n/a and pending. */
             /* The link stack may only now be known to exist. */
             tests_link_init(&g_detect);
-            registry_prepare(&g_results, &g_detect);
+            registry_prepare(&g_results, &g_detect, REG_MAIN);
             gate_menus();
             break;
         }
@@ -875,7 +880,7 @@ static void do_command(int cmd) {
         case CMD_AUDIO_PWM: case CMD_AUDIO_I2S: case CMD_AUDIO_TS:
         case CMD_AUDIO_PCM5122:
         case CMD_AUDIO_TLV320_HP: case CMD_AUDIO_TLV320_SPK:
-        case CMD_AUDIO_ES8311: {
+        case CMD_AUDIO_ES8311: case CMD_AUDIO_I2S_TDA1545A: {
             /* The one audio path whose hardware is optional. The board
              * declares that it can take the hat, not that one is fitted,
              * so the menu item is always live - and without this the
@@ -904,6 +909,7 @@ static void do_command(int cmd) {
                           : cmd == CMD_AUDIO_TLV320_HP  ? AUDIO_SRC_TLV320_HP
                           : cmd == CMD_AUDIO_TLV320_SPK ? AUDIO_SRC_TLV320_SPK
                           : cmd == CMD_AUDIO_ES8311     ? AUDIO_SRC_ES8311
+                          : cmd == CMD_AUDIO_I2S_TDA1545A ? AUDIO_SRC_I2S_TDA1545A
                                                  : AUDIO_SRC_PCM5122);
             redraw();
             break;
@@ -937,6 +943,15 @@ static void do_command(int cmd) {
             const dlg_ctx_t ctx = { .detect = &g_detect,
                                     .paint_background = paint_desktop };
             dlg_burnin(&ctx, &g_results);
+            redraw();
+            break;
+        }
+
+        case CMD_SLAVE: {
+            /* A list of its own, so the main screen keeps its results. */
+            const dlg_ctx_t ctx = { .detect = &g_detect,
+                                    .paint_background = paint_desktop };
+            dlg_slave(&ctx, &g_slave_results);
             redraw();
             break;
         }
@@ -1011,7 +1026,7 @@ static void discard_console_input(void) {
 }
 
 static void run_all(void) {
-    registry_prepare(&g_results, &g_detect);
+    registry_prepare(&g_results, &g_detect, REG_MAIN);
     redraw();
 
     if (!g_detect.board || g_detect.board->id == FRANK_BOARD_UNKNOWN) {
@@ -1370,16 +1385,40 @@ int main(void) {
 
     /* Memory throughput, while core 1 is still parked. See
      * detect_benchmark() for why this cannot wait until the tests run. */
+    led_ws2812_off(&g_detect);
+
+#if defined(UI_INPUT_USB_HID)
+    /* Point the master's USB at the keyboard ports. On a board whose mux
+     * is a latch set from BOOT at RUN, BOOT+RUN leaves it on the USB-C
+     * socket - which is how the BOOTSEL drive reached the computer - and
+     * picotool's reboot does not clock it back. Pulsing the expander's
+     * set input moves it to the hub; the host stack, already up, sees the
+     * hub arrive as an ordinary attach. Every other expander bit stays
+     * released. */
+    if (g_detect.board && g_detect.i2c_pcf8574 &&
+        g_detect.board->pins.xp_usb_hub != PIN_NC &&
+        g_detect.board->pins.i2c_sda != PIN_NC &&
+        g_detect.board->pins.i2c_scl != PIN_NC) {
+        const unsigned sda = (unsigned)g_detect.board->pins.i2c_sda;
+        const unsigned scl = (unsigned)g_detect.board->pins.i2c_scl;
+        const uint8_t set = (uint8_t)~(1u << g_detect.board->pins.xp_usb_hub);
+        const uint8_t idle = 0xFFu;
+        i2c_bb_init(sda, scl);
+        i2c_bb_write(sda, scl, 0x20u, &set, 1);
+        sleep_ms(1);
+        i2c_bb_write(sda, scl, 0x20u, &idle, 1);
+        i2c_bb_release(sda, scl);
+        printf("[usb] mux latched to the hub (expander P%d)\n",
+               g_detect.board->pins.xp_usb_hub);
+    }
+#endif
+
     stage("benchmark");
     detect_benchmark(&g_detect);
     printf("  flash read %u KiB/s   psram w %u r %u KiB/s\n",
            (unsigned)g_detect.flash_read_kbps,
            (unsigned)g_detect.psram_write_kbps,
            (unsigned)g_detect.psram_read_kbps);
-
-    stage("video detect");
-    video_detect_run(g_detect.board, &g_video);
-    video_detect_report(&g_video);
 
     /* The keyboard before the boot window, so there is something to
      * hold a key on. The window's only input used to be the console, and
@@ -1417,7 +1456,7 @@ int main(void) {
     }
 
     stage("video select");
-    video_select_boot_window(g_detect.board, &g_video, 2000, &g_choice);
+    video_select_boot_window(g_detect.board, 2000, &g_choice);
 
 
     /* The boot window and the sticky setting both check the board's
@@ -1428,7 +1467,7 @@ int main(void) {
     if (g_choice.mode != VIDEO_AUTO &&
         !ui_video_mode_implemented(g_choice.mode)) {
         printf("[video] %s is wired on this board but not implemented "
-               "in this firmware; using autodetect\n",
+               "in this firmware; using the build's output\n",
                frank_video_mode_name(g_choice.mode));
         g_choice.mode = VIDEO_AUTO;
     }
@@ -1757,10 +1796,11 @@ int main(void) {
         static absolute_time_t next_link_probe;
         if (absolute_time_diff_us(get_absolute_time(), next_link_probe) < 0) {
             next_link_probe = make_timeout_time_ms(5000);
-            if (tests_link_poll()) {
-                printf("[link] slave appeared - re-running\n");
-                run_all();
-            }
+            /* The slave's rows are in Tests > Slave now, so a slave
+             * that turns up is reported rather than re-run into a list
+             * that does not show them. */
+            if (tests_link_poll())
+                printf("[link] slave appeared - Tests > Slave to run it\n");
         }
 
         if (g_dirty) {
