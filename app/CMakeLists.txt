@@ -114,13 +114,41 @@ pico_sdk_init()
 add_subdirectory(${FRANK_SDK_DIR} frank-sdk)
 add_subdirectory(${FW_ROOT}/drivers/pico_hdmi pico_hdmi)
 add_subdirectory(${FW_ROOT}/core core)
-# The nano image is the Nano's alone (its PIO-USB pins are built in), and
-# detection cannot always tell a Nano from a zeroFRANK: a full-speed device
-# in the USB-A port pulls GP20 up as zeroFRANK's 1.5K does. So it declares
-# the board; detection still runs and reports what it saw.
-if(PICO_BOARD STREQUAL "frank_fn")
-    target_compile_definitions(frank_core PRIVATE FRANK_BOARD_COMPILED="nano")
+# One image per board: the fleet descriptor whose target is this build's
+# frank-sdk board (boards/fleet/*.yaml, `target: <ID>`) is the board, and
+# detection's tier 3 takes it whatever the pins say. Detection still runs
+# and reports what it saw, which is the check that the right image went on.
+# The generic targets (GA, GB) and those no descriptor names keep finding
+# their board at run time.
+set(FRANK_TEST_BOARD_SLUG "")
+file(GLOB _fleet ${FRANK_SDK_DIR}/boards/fleet/*.yaml)
+foreach(_f ${_fleet})
+    file(STRINGS ${_f} _t REGEX "^target: ${FRANK_BOARD}$")
+    if(_t)
+        file(STRINGS ${_f} _slug REGEX "^slug: ")
+        string(REGEX REPLACE "^slug: *" "" _slug "${_slug}")
+        if(FRANK_TEST_BOARD_SLUG)
+            message(FATAL_ERROR "frank-test: two fleet boards name target ${FRANK_BOARD}: ${FRANK_TEST_BOARD_SLUG} and ${_slug}")
+        endif()
+        set(FRANK_TEST_BOARD_SLUG ${_slug})
+    endif()
+endforeach()
+if(FRANK_TEST_BOARD_SLUG)
+    message(STATUS "frank-test: the image is ${FRANK_TEST_BOARD_SLUG}'s (${FRANK_BOARD})")
+    target_compile_definitions(frank_core PRIVATE FRANK_BOARD_COMPILED="${FRANK_TEST_BOARD_SLUG}")
+else()
+    message(STATUS "frank-test: ${FRANK_BOARD} names no fleet board: found at run time")
 endif()
+
+# The clock the image boots at: 252 (the stock pairing with HSTX), 378 or
+# 504, each at oc_vreg_for_clock()'s voltage. File > Clocks and Voltage
+# still moves it for one boot. HSTX takes 126 MHz from any of the three.
+set(FRANK_BOOT_MHZ 252 CACHE STRING "The clock the image boots at: 252, 378 or 504 MHz")
+set_property(CACHE FRANK_BOOT_MHZ PROPERTY STRINGS 252 378 504)
+if(NOT FRANK_BOOT_MHZ MATCHES "^(252|378|504)$")
+    message(FATAL_ERROR "frank-test: FRANK_BOOT_MHZ must be 252, 378 or 504, not ${FRANK_BOOT_MHZ}")
+endif()
+target_compile_definitions(frank_core PUBLIC FRANK_BOOT_MHZ=${FRANK_BOOT_MHZ})
 if(FRANK_NO_PS2)
     add_compile_definitions(FRANK_NO_PS2=1)
 endif()

@@ -1141,7 +1141,11 @@ int main(void) {
      * call needs. */
     mem_test_flash_prime();
 
-    oc_request_t oc = { .cpu_mhz = 252, .vreg_sel = 0,
+    /* The image's own clock (FRANK_BOOT_MHZ: 252, 378 or 504), at the
+     * voltage the overclock ladder pairs with it - the default regulator
+     * at 252, which is the stock operating point. */
+    oc_request_t oc = { .cpu_mhz = FRANK_BOOT_MHZ,
+                        .vreg_sel = FRANK_BOOT_MHZ > 252 ? oc_vreg_for_clock(FRANK_BOOT_MHZ) : 0,
                         .psram_mhz = 133, .flash_mhz = 66 };
     const bool overclocked = oc_request_take(&oc);
 
@@ -1211,8 +1215,7 @@ int main(void) {
      * 126 MHz from clk_sys; the UART, SPI and I2C users all derive their
      * dividers from it at init. An unreachable clock falls back to
      * 252 MHz, the stock setting the video is built for. */
-    const unsigned vreg = (overclocked && oc.vreg_sel) ? oc.vreg_sel
-                                                       : VREG_VOLTAGE_DEFAULT;
+    const unsigned vreg = oc.vreg_sel ? oc.vreg_sel : VREG_VOLTAGE_DEFAULT;
     frank_clocks_apply(oc.cpu_mhz, vreg, oc.flash_mhz, -1);
 
     psram_set_max_freq(oc.psram_mhz);

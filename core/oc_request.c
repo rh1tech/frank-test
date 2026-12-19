@@ -39,7 +39,10 @@ unsigned oc_ladder_index(uint16_t mhz) {
 /* What the firmware currently runs, and what a request defaults to. */
 static oc_request_t s_live = {
     /* Flash ceiling 66, not 88 — see the note in main().  */
-    .cpu_mhz = 252, .vreg_sel = 0, .psram_mhz = 133, .flash_mhz = 66,
+    .cpu_mhz = FRANK_BOOT_MHZ,
+    /* oc_vreg_for_clock()'s values, as a constant: this is an initialiser */
+    .vreg_sel = FRANK_BOOT_MHZ > 252 ? (FRANK_BOOT_MHZ >= 504 ? 0x14u : 0x13u) : 0,
+    .psram_mhz = 133, .flash_mhz = 66,
 };
 
 void oc_request_set(const oc_request_t *r) {

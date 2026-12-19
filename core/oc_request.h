@@ -28,6 +28,12 @@
 #ifndef OC_REQUEST_H
 #define OC_REQUEST_H
 
+/* The clock an image boots at, from the build (FRANK_BOOT_MHZ: 252, 378
+ * or 504). 252 where a build does not say. */
+#ifndef FRANK_BOOT_MHZ
+#define FRANK_BOOT_MHZ 252
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
