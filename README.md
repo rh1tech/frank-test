@@ -56,7 +56,7 @@ page instead of a shrunken copy of the desktop.
 | FRANK | RP2350A (Pico 2 socket) | DIP-gated tape input |
 | FRANK PGA | PGA2350 module | |
 | MegaFRANK | RP2350B | TurboSound, SPI PSRAM, RTC, unit serial |
-| miniFRANK | RP2350A | DIP-gated tape input |
+| FRANK Mini | RP2350A | DIP-gated tape input |
 | microFRANK | RP2350A | |
 | zeroFRANK | RP2350A | |
 | FRANK Oldskool | PGA2350 module | NES pad on a DB9, TDA1387T or TDA1545A (JP6) into an LM358 — the Audio menu tests either. HDMI or VGA by what is soldered — flash the matching image |
@@ -107,7 +107,7 @@ the board it was built for. `hdmi` and `vga` come at 252, 378 and 504 MHz; the
 | FRANK PGA rev A | `frankpga_a_` | hdmi, vga, composite |
 | FRANK PGA rev B | `frankpga_b_` | hdmi, vga, cvbs |
 | MegaFRANK | `megafrank_` | hdmi, vga, composite |
-| miniFRANK | `minifrank_` | hdmi, vga |
+| FRANK Mini | `frankmini_` | hdmi, vga |
 | microFRANK | `microfrank_` | hdmi |
 | FRANK Oldskool | `frankoldskool_` | hdmi, vga - as soldered (JP3-JP5) |
 | FRANK Core 2, Core 2U | `frankcore2_master_` | hdmi |

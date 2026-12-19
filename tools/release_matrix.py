@@ -33,7 +33,7 @@ NAMES = {
     "PA": "frankpga_a",
     "PB": "frankpga_b",
     "MF": "megafrank",
-    "MN": "minifrank",
+    "MN": "frankmini",
     "MC": "microfrank",
     "OS": "frankoldskool",
     "C2": "frankcore2_master",
