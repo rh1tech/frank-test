@@ -38,6 +38,8 @@ add_library(frank_ui_video STATIC
     ui_video_pio_hdmi.c
     ui_video_pio_vga.c
     ui_video_tv.c
+    ui_video_cvbs.c
+    ${FRANK_SDK_DIR}/drivers/video/cvbs/cvbs.c
     ui_cursor.c
     ui_input.c
     ui_input_ps2.c
@@ -88,7 +90,8 @@ else()
 endif()
 
 target_include_directories(frank_ui_video PUBLIC ${CMAKE_CURRENT_LIST_DIR})
-target_include_directories(frank_ui_video PRIVATE ${FRANK_SDK_DIR}/platform/include)
+target_include_directories(frank_ui_video PRIVATE ${FRANK_SDK_DIR}/platform/include
+    ${FRANK_SDK_DIR}/drivers/video/cvbs)   # the one-pin composite driver
 
 # hardware_dma and hardware_pio are here for the PIO HDMI backend, whose
 # driver includes their headers.
@@ -100,6 +103,7 @@ target_link_libraries(frank_ui_video
     frank_core
     pico_stdlib
     pico_multicore      # the HSTX scanout owns core 1
+    hardware_pwm        # the one-pin composite (cvbs)
     hardware_clocks
     hardware_pio        # the PS/2 receiver
     hardware_watchdog

@@ -143,26 +143,40 @@ endif()
 # The clock the image boots at: 252 (the stock pairing with HSTX), 378 or
 # 504, each at oc_vreg_for_clock()'s voltage. File > Clocks and Voltage
 # still moves it for one boot. HSTX takes 126 MHz from any of the three.
-set(FRANK_BOOT_MHZ 252 CACHE STRING "The clock the image boots at: 252, 378 or 504 MHz")
-set_property(CACHE FRANK_BOOT_MHZ PROPERTY STRINGS 252 378 504)
-if(NOT FRANK_BOOT_MHZ MATCHES "^(252|378|504)$")
+# The one-pin composite needs exactly 315 (88 x the NTSC subcarrier) and
+# is the only output that boots there; the 8-pin encoder runs at 504.
+set(FRANK_BOOT_MHZ 252 CACHE STRING "The clock the image boots at: 252, 378 or 504 MHz (cvbs: 315)")
+set_property(CACHE FRANK_BOOT_MHZ PROPERTY STRINGS 252 378 504 315)
+if(FRANK_VIDEO_OUT STREQUAL "cvbs")
+    set(FRANK_BOOT_MHZ 315 CACHE STRING "" FORCE)
+elseif(NOT FRANK_BOOT_MHZ MATCHES "^(252|378|504)$")
     message(FATAL_ERROR "frank-test: FRANK_BOOT_MHZ must be 252, 378 or 504, not ${FRANK_BOOT_MHZ}")
+elseif(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT FRANK_BOOT_MHZ EQUAL 504)
+    message(FATAL_ERROR "frank-test: the 8-pin composite encoder runs at 504 MHz, not ${FRANK_BOOT_MHZ}")
 endif()
 target_compile_definitions(frank_core PUBLIC FRANK_BOOT_MHZ=${FRANK_BOOT_MHZ})
 if(FRANK_NO_PS2)
     add_compile_definitions(FRANK_NO_PS2=1)
 endif()
 
-# Which output the image opens. Nothing is detected: release.sh builds an
-# _hdmi and a _vga image of each, and the Video menu or a key held at
-# boot (H, V, C) switches a running board to the other. A board that
-# does not wire the requested output falls back to the one it has.
-set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output the image opens: hdmi or vga")
-set_property(CACHE FRANK_VIDEO_OUT PROPERTY STRINGS hdmi vga)
-if(NOT FRANK_VIDEO_OUT MATCHES "^(hdmi|vga)$")
-    message(FATAL_ERROR "FRANK_VIDEO_OUT must be hdmi or vga, not '${FRANK_VIDEO_OUT}'")
+# Which output the image opens. Nothing is detected: release.sh builds one
+# image per output the board wires, and the Video menu or a key held at
+# boot (H, V, C) switches a running board to another. A board that does
+# not wire the requested output falls back to the one it has. composite
+# is the 8-pin encoder on the ladder, cvbs the one-pin output; both open
+# as VIDEO_COMPOSITE ('c'), and the board's pins decide which backend.
+set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output the image opens: hdmi, vga, composite or cvbs")
+set_property(CACHE FRANK_VIDEO_OUT PROPERTY STRINGS hdmi vga composite cvbs)
+if(NOT FRANK_VIDEO_OUT MATCHES "^(hdmi|vga|composite|cvbs)$")
+    message(FATAL_ERROR "FRANK_VIDEO_OUT must be hdmi, vga, composite or cvbs, not '${FRANK_VIDEO_OUT}'")
 endif()
-target_compile_definitions(frank_core PRIVATE FRANK_VIDEO_COMPILED="${FRANK_VIDEO_OUT}")
+string(SUBSTRING "${FRANK_VIDEO_OUT}" 0 1 _vkey)
+if(_vkey STREQUAL "c")
+    set(_vkey "composite")     # cvbs too: VIDEO_COMPOSITE
+else()
+    set(_vkey "${FRANK_VIDEO_OUT}")
+endif()
+target_compile_definitions(frank_core PRIVATE FRANK_VIDEO_COMPILED="${_vkey}")
 add_subdirectory(${FW_ROOT}/ui   ui)
 
 add_executable(frank-test

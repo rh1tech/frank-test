@@ -173,6 +173,9 @@ static bool tv_init(void) {
      * asked for could not be served - and on xt8086 that fallback would
      * have put a PAL waveform on the 8086's address bus. */
     if (ui_video_pin_base() != 12) return false;
+    /* A board whose composite is one pin (FRANK PGA rev B) has HDMI on
+     * GP12-19 and no DAC there: ui_video_cvbs.c serves it. */
+    if (ui_video_cvbs_pin() >= 0) return false;
 
     extern uint8_t *ui_video_front_bits(void);
     ui_video_surface();

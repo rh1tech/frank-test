@@ -96,6 +96,11 @@ int  ui_video_pin_base(void);
 /* What each GP12-19 pair carries, for the HSTX backend: the detected
  * board's hdmi_pairs, 0 for the fleet's layout. */
 void     ui_video_set_hdmi_pairs(uint16_t pairs);
+
+/* The board's one-pin composite output (frank_pins_t.cvbs), or -1: the
+ * CVBS backend needs it and the 8-pin encoder refuses a board that has it. */
+void ui_video_set_cvbs_pin(int pin);
+int  ui_video_cvbs_pin(void);
 uint16_t ui_video_hdmi_pairs(void);
 
 /* Bring up the best available backend for `mode`. Returns the mode

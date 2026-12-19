@@ -29,6 +29,7 @@ static unsigned     back_idx;
 extern const ui_video_backend_t ui_video_backend_hstx_hdmi;
 extern const ui_video_backend_t ui_video_backend_hstx_vga;
 extern const ui_video_backend_t ui_video_backend_tv;
+extern const ui_video_backend_t ui_video_backend_cvbs;
 extern const ui_video_backend_t ui_video_backend_pio_hdmi;
 extern const ui_video_backend_t ui_video_backend_pio_vga;
 
@@ -44,6 +45,10 @@ int  ui_video_pin_base(void)         { return pin_base; }
 static uint16_t hdmi_pairs;
 void     ui_video_set_hdmi_pairs(uint16_t pairs) { hdmi_pairs = pairs; }
 uint16_t ui_video_hdmi_pairs(void)               { return hdmi_pairs; }
+
+static int cvbs_pin = -1;
+void ui_video_set_cvbs_pin(int pin) { cvbs_pin = pin; }
+int  ui_video_cvbs_pin(void)        { return cvbs_pin; }
 
 /* Ordered by preference within each mode. The first one whose init()
  * succeeds wins; a backend that cannot run returns false and the next is
@@ -61,6 +66,9 @@ static const ui_video_backend_t *const backends[] = {
     &ui_video_backend_pio_hdmi,
     &ui_video_backend_hstx_vga,
     &ui_video_backend_pio_vga,
+    /* composite: the one-pin output where the board has one, else the
+     * 8-pin encoder on the ladder */
+    &ui_video_backend_cvbs,
     &ui_video_backend_tv,
 };
 
