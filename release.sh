@@ -8,13 +8,13 @@
 #
 # release.sh — build the release UF2s and stamp the version.
 #
-# One image per board, video output and boot clock, for every RP2350 board
-# frank-sdk builds for - the matrix comes from its board files
-# (frank-sdk/boards/*.yaml), so a board added there is released here:
+# One image per board, video output and boot clock, named for the board as
+# it is printed on it - the names and the boards released are in
+# tools/release_matrix.py, the pins in frank-sdk's board files:
 #
-#   frank-test_<ver>_<board>_<output>_<mhz>.uf2
+#   <board>_<output>_<mhz>_frank-test_<ver>.uf2
 #
-#   board    the frank-sdk target, lower case (m2, pa, pg, nb, ...)
+#   board    megafrank, frankpga_b, franknext_b_master, ...
 #   output   each video output the board wires: hdmi, vga, composite (the
 #            8-pin encoder) or cvbs (one pin)
 #   mhz      252, 378 or 504 for hdmi and vga; composite runs at 504 and
@@ -22,15 +22,16 @@
 #            board file is not built there.
 #
 # Each image is its board's: detection reports what it sees and the board
-# the image was built for is the one it tests. The generic targets (GA, GB)
-# and the RP2040 boards are not released.
+# the image was built for is the one it tests.
 #
 # The link peers, for the two-processor boards, in the same three clocks -
 # the link is timed from clk_sys on both sides, so the slave's clock must
-# be the master's:
+# be the master's. The Core 2's slave image is also FRANK Next rev A's, and
+# is released under both names:
 #
-#   frank-test_<ver>_sl_slave_<mhz>.uf2   Core 2, Core 2U, FRANK Next rev A
-#   frank-test_<ver>_sb_slave_<mhz>.uf2   FRANK Next rev B (mirrored link, RM2)
+#   frankcore2_slave_<mhz>_frank-test_<ver>.uf2
+#   franknext_a_slave_<mhz>_frank-test_<ver>.uf2
+#   franknext_b_slave_<mhz>_frank-test_<ver>.uf2   (mirrored link, RM2)
 #
 # Usage: ./release.sh [VERSION]
 #   VERSION   e.g. "1.00". Prompted with the next minor if omitted.
@@ -113,24 +114,34 @@ build_one() {
     fi
 }
 
-# The matrix: "<ID> <output> <mhz>" a line (tools/release_matrix.py).
+# The matrix: "<ID> <name> <output> <mhz>" a line (tools/release_matrix.py).
 MATRIX="$(python3 "$SCRIPT_DIR/tools/release_matrix.py" "$SCRIPT_DIR/frank-sdk/boards")"
 
-while read -r id out mhz; do
+while read -r id name out mhz; do
     [[ -z "$id" ]] && continue
     lid="$(echo "$id" | tr '[:upper:]' '[:lower:]')"
-    build_one "${lid}_${out}_${mhz}" app "app/build-rel/${lid}-${out}-${mhz}" "frank_${lid}" \
-              frank-test "frank-test_${VERSION_US}_${lid}_${out}_${mhz}.uf2" \
+    build_one "${name}_${out}_${mhz}" app "app/build-rel/${lid}-${out}-${mhz}" "frank_${lid}" \
+              frank-test "${name}_${out}_${mhz}_frank-test_${VERSION_DOT}.uf2" \
               -DFRANK_VIDEO_OUT="$out" -DFRANK_BOOT_MHZ="$mhz" -DFRANK_ALLOW_UNSTABLE=ON
 done <<< "$MATRIX"
 
-for mhz in 252 378 504; do
-    build_one "sl_slave_${mhz}" slave "slave/build-rel/sl-${mhz}" frank_core2u_slave \
-              frank-core2u-slave "frank-test_${VERSION_US}_sl_slave_${mhz}.uf2" -DCPU_SPEED="$mhz"
-    build_one "sb_slave_${mhz}" slave "slave/build-rel/sb-${mhz}" frank_next_b_slave \
-              frank-core2u-slave "frank-test_${VERSION_US}_sb_slave_${mhz}.uf2" \
-              -DSLAVE_NEXT_B=ON -DCPU_SPEED="$mhz"
-done
+# The slaves: built once a clock, copied under each name that runs it.
+SLAVES="$(python3 "$SCRIPT_DIR/tools/release_matrix.py" --slaves)"
+while read -r sid first rest; do
+    lid="$(echo "$sid" | tr '[:upper:]' '[:lower:]')"
+    opts=(); [[ "$sid" == "SB" ]] && opts=(-DSLAVE_NEXT_B=ON)
+    board=frank_core2u_slave; [[ "$sid" == "SB" ]] && board=frank_next_b_slave
+    for mhz in 252 378 504; do
+        out="${first}_${mhz}_frank-test_${VERSION_DOT}.uf2"
+        build_one "${first}_${mhz}" slave "slave/build-rel/${lid}-${mhz}" "$board" \
+                  frank-core2u-slave "$out" ${opts[@]+"${opts[@]}"} -DCPU_SPEED="$mhz"
+        for n in $rest; do
+            [[ -f "$RELEASE_DIR/$out" ]] || continue
+            cp "$RELEASE_DIR/$out" "$RELEASE_DIR/${n}_${mhz}_frank-test_${VERSION_DOT}.uf2"
+            SUCCEEDED+=("${n}_${mhz}_frank-test_${VERSION_DOT}.uf2")
+        done
+    done
+done <<< "$SLAVES"
 
 echo ""
 echo "────────────────────────────────────────────────────────────"

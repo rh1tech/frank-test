@@ -88,10 +88,10 @@ test anything.
 ### Which image
 
 There is an image for each board, for each video output it wires, at each of
-three clocks:
+three clocks, and each starts with the board's name as printed on it:
 
 ```
-frank-test_<version>_<board>_<output>_<MHz>.uf2
+<board>_<output>_<MHz>_frank-test_<version>.uf2
 ```
 
 Take your board's, for the socket your display is on, at 252 MHz unless you are
@@ -101,51 +101,46 @@ the board it was built for. `hdmi` and `vga` come at 252, 378 and 504 MHz; the
 8-pin composite encoder runs at 504 only and the one-pin composite (`cvbs`) at
 315 only, because that clock is what makes NTSC's colour exact.
 
-| Board | `<board>` | Outputs |
+| Board | File starts with | Outputs |
 |---|---|---|
-| FRANK (classic, M2 pinout) | `m2` | hdmi, vga, composite |
-| FRANK PGA rev A | `pa` | hdmi, vga, composite |
-| FRANK PGA rev B | `pg` | hdmi, vga, cvbs |
-| MegaFRANK | `mf` | hdmi, vga, composite |
-| miniFRANK | `mn` | hdmi, vga |
-| microFRANK | `mc` | hdmi |
-| zeroFRANK | `zf` | hdmi |
-| FRANK Oldskool | `os` | hdmi, vga — as soldered (JP3-JP5) |
-| FRANK Core 2, Core 2U — master | `c2` | hdmi |
-| FRANK Next rev A — master | `na` | hdmi |
-| FRANK Next rev B — master | `nb` | hdmi |
-| FRANK ZX | `zx` | hdmi |
-| FRANK Nano | `fn` | hdmi |
-| FRANK Z0 | `fz` | hdmi |
-| xt8086 | `xt` | vga |
-| Waveshare RP2350-PiZero | `z0` | hdmi, vga |
-| Olimex RP2350pc | `ol` | hdmi |
-| Olimex PICO-PC (Pico 2) | `pc` | hdmi, vga |
-| Murmulator 1 pinout (Pico 2) | `m1` | hdmi, vga, composite |
-| Pimoroni Pico DV Demo Base | `dv` | hdmi, vga |
-| Adafruit Fruit Jam | `af` | hdmi |
-| UKTailwind Pico Computer 3 | `tw` | hdmi — 252 and 378 only |
+| FRANK M2 | `frankm2_` | hdmi, vga, composite |
+| FRANK PGA rev A | `frankpga_a_` | hdmi, vga, composite |
+| FRANK PGA rev B | `frankpga_b_` | hdmi, vga, cvbs |
+| MegaFRANK | `megafrank_` | hdmi, vga, composite |
+| miniFRANK | `minifrank_` | hdmi, vga |
+| microFRANK | `microfrank_` | hdmi |
+| FRANK Oldskool | `frankoldskool_` | hdmi, vga - as soldered (JP3-JP5) |
+| FRANK Core 2, Core 2U | `frankcore2_master_` | hdmi |
+| FRANK Next rev A | `franknext_a_master_` | hdmi |
+| FRANK Next rev B | `franknext_b_master_` | hdmi |
+| FRANK ZX | `frankzx_` | hdmi |
+| FRANK Nano | `franknano_` | hdmi |
+| FRANK Z0 | `frankz0_` | hdmi |
+| xt8086 | `xt8086_` | vga |
+| Murmulator 1 (Pico 2) | `murmulator1_` | hdmi, vga, composite |
+| Waveshare RP2350-PiZero | `waveshare-rp2350-pizero_` | hdmi, vga |
+| Olimex RP2350pc | `olimex-rp2350pc_` | hdmi |
+| Olimex PICO-PC (Pico 2) | `olimex-pico-pc_` | hdmi, vga |
+| Pimoroni Pico DV Demo Base | `pimoroni-pico-dv_` | hdmi, vga |
+| Adafruit Fruit Jam | `adafruit-fruit-jam_` | hdmi |
+| UKTailwind Pico Computer 3 | `uktailwind_` | hdmi - 252 and 378 only |
 
 The two-processor boards take a second image on their second chip, the link peer,
-at the same clock as the master's — the link is timed from each chip's clock, so
-the two must agree:
-
-| Slave | Image |
-|---|---|
-| Core 2, Core 2U, FRANK Next rev A | `frank-test_<version>_sl_slave_<MHz>.uf2` |
-| FRANK Next rev B | `frank-test_<version>_sb_slave_<MHz>.uf2` — its link is mirrored, and its RM2 radio is on this chip |
-
-Without it "Processor link" and the slave rows in Tests > Slave report that
-nothing answered, which is the correct answer.
+at the same clock as the master's - the link is timed from each chip's clock, so
+the two must agree: `frankcore2_slave_<MHz>_...`, `franknext_a_slave_<MHz>_...`
+(the same image as the Core 2's) and `franknext_b_slave_<MHz>_...`, whose link is
+mirrored and whose RM2 radio is on that chip. Without it "Processor link" and the
+slave rows in Tests > Slave report that nothing answered, which is the correct
+answer.
 
 Where a board's console is comes from its frank-sdk board file: FRANK Next and
 FRANK ZX on GP46/GP45, where their microSD took GP0/GP1; xt8086 nowhere, because
 those pins are an 8086's address bus and its old console TX is now an audio
 channel - its log is reachable over SWD on J5 and not otherwise.
 
-The last six boards are frank-sdk's rather than FRANK's, and their descriptors
-were drafted from their board files without a board on the bench: treat their
-images as untested.
+Murmulator 1, the Olimex PICO-PC, the Pico DV, the Fruit Jam and the Tailwind are
+frank-sdk's boards rather than FRANK's, and their descriptors were drafted from
+their board files without a board on the bench: treat their images as untested.
 
 ---
 
@@ -832,12 +827,12 @@ banner and the About box from it, and `release.sh` writes it before building, so
 a binary cannot disagree with its own filename.
 
 ```sh
-./release.sh 1.12
+./release.sh 1.13
 ```
 
 That builds the matrix into `release/`: one image per board, output and clock
-(`tools/release_matrix.py` lists them, read from frank-sdk's board files, so a board
-added there is released here), and the two slave images at each clock. About a
+(`tools/release_matrix.py` names the boards released and the name each file
+starts with; the outputs and clocks come from frank-sdk's board files), and the two slave images at each clock. About a
 hundred images; see [Which image](#which-image).
 
 ---
