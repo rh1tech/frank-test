@@ -55,6 +55,11 @@ static uint32_t settings_offset(void) {
 
     const uint32_t bytes = mem_test_flash_capacity(jedec);
     cached = (bytes ? bytes : (uint32_t)PICO_FLASH_SIZE_BYTES) - FLASH_SECTOR_SIZE;
+
+    /* Installed by frank-kickstart, the last 260 KB of a 16 MB chip are the
+     * launcher (its mark ends the 4 KB before it): the sector below them. */
+    if (cached == 0xFFF000u && *(const uint32_t *)(XIP_BASE + 0xFBFFFCu) == 0x3836D91Au)
+        cached = 0xFBE000u;
     return cached;
 }
 
