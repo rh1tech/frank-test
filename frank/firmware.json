@@ -1,0 +1,76 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rh1tech/frank-firmware/main/schema/firmware.schema.json",
+  "schema": 1,
+  "slug": "frank-test",
+  "name": "frank-test",
+  "category": "os",
+  "authors": [
+    "Mikhail Matveev"
+  ],
+  "psram": "optional",
+  "audio": [
+    "PWM",
+    "I2S"
+  ],
+  "text": {
+    "en": {
+      "excerpt": "Install it first on a new board.",
+      "summary": "Install it first on a new board. It finds out which board it is on and checks video, sound, memory, SD card, USB, PS/2 and clock.",
+      "highlights": [
+        "One image for every board: it finds out which board it is on.",
+        "Tests only what the board actually has.",
+        "Menus for single tests, audio checks and the board choice."
+      ]
+    },
+    "ru": {
+      "excerpt": "Первая прошивка для новой платы.",
+      "summary": "Первая прошивка для новой платы. Сама узнаёт плату и проверяет видео, звук, память, SD-карту, USB, PS/2 и часы.",
+      "highlights": [
+        "Один образ для всех плат: он сам определяет плату.",
+        "Проверяет только то, что на плате есть.",
+        "Меню отдельных тестов, проверки звука и выбора платы."
+      ]
+    },
+    "uk": {
+      "excerpt": "Перша прошивка для нової плати.",
+      "summary": "Перша прошивка для нової плати. Сама впізнає плату й перевіряє відео, звук, пам’ять, SD-картку, USB, PS/2 і годинник.",
+      "highlights": [
+        "Один образ для всіх плат: він сам визначає плату.",
+        "Перевіряє лише те, що на платі є.",
+        "Меню окремих тестів, перевірки звуку й вибору плати."
+      ]
+    },
+    "be": {
+      "excerpt": "Першая прашыўка для новай платы.",
+      "summary": "Першая прашыўка для новай платы. Сама пазнае плату і правярае відэа, гук, памяць, SD-картку, USB, PS/2 і гадзіннік.",
+      "highlights": [
+        "Адзін вобраз для ўсіх плат: ён сам вызначае плату.",
+        "Правярае толькі тое, што на плаце ёсць.",
+        "Меню асобных тэстаў, праверкі гуку і выбару платы."
+      ]
+    },
+    "de": {
+      "excerpt": "Die erste Firmware für eine neue Platine.",
+      "summary": "Die erste Firmware für eine neue Platine. Sie erkennt das Board und prüft Bild, Ton, Speicher, SD-Karte, USB, PS/2 und Uhr.",
+      "highlights": [
+        "Ein Image für alle Platinen: es erkennt die Platine selbst.",
+        "Testet nur, was die Platine tatsächlich hat.",
+        "Menüs für Einzeltests, Tonprüfung und Platinenwahl."
+      ]
+    }
+  },
+  "screenshots": [
+    "screens/screen1.png",
+    "screens/screen2.png",
+    "screens/screen3.png",
+    "screens/screen4.png"
+  ],
+  "entries": [
+    {
+      "id": "test",
+      "title": "frank-test",
+      "description": "Hardware test firmware for every FRANK board.",
+      "launcher": false
+    }
+  ]
+}
